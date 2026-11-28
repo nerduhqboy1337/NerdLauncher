@@ -12,7 +12,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -68,17 +70,30 @@ public final class MinecraftLauncher {
         fr.nylerp.launcher.config.Settings reglages = fr.nylerp.launcher.config.Settings.get();
 
         Path mcRoot  = AppPaths.minecraftDir();
-        Path clientJar = mcRoot.resolve("versions").resolve(Constants.MC_VERSION)
-                .resolve(Constants.MC_VERSION + ".jar");
         Path assetsDir = mcRoot.resolve("assets");
 
-        // Classpath = libs vanilla + NeoForge + client jar. Les libs chargées par le module path de
-        // NeoForge (via le -p des jvmArgs, voir plus bas) y figurent en double ; la JVM moderne le
-        // tolère (la lib n'est chargée qu'une fois par le module path).
+        // Classpath = libs NeoForge + libs vanilla, SANS le jar client vanilla.
+        //
+        // Deux pieges, tous deux constates en vrai :
+        //  1. NeoForge et Mojang fournissent chacun leur copie de 11 libs (commons-lang3:3.14.0,
+        //     guava, gson, log4j-api/core, slf4j-api, commons-io, jopt-simple, failureaccess,
+        //     logging). Un classloader classique s'en moque, mais le BootstrapLauncher de NeoForge
+        //     construit un systeme de fichiers unifie indexe par chemin et leve
+        //     « IllegalStateException: Duplicate key <jar> ». D'ou le dedoublonnage ci-dessous.
+        //  2. Le jar client vanilla (versions/1.21.1/1.21.1.jar) ne doit PAS etre sur le classpath :
+        //     NeoForge fournit deja les classes Minecraft via son propre provider (module
+        //     « minecraft »). Ajoute en plus, il devient le module « _1._21._1 » et les deux
+        //     exportent com.mojang.blaze3d.systems -> java.lang.module.ResolutionException
+        //     « Modules _1._21._1 and minecraft export package ... ». On le laisse sur disque
+        //     (l'installeur NeoForge s'en sert) mais hors du -cp.
         List<Path> cp = new ArrayList<>();
-        cp.addAll(neoforge.classpath());
-        cp.addAll(MojangInstaller.classpath(vanilla));
-        cp.add(clientJar);
+        Set<Path> dejaVus = new LinkedHashSet<>();
+        for (Path lib : neoforge.classpath()) {
+            if (dejaVus.add(lib)) cp.add(lib);
+        }
+        for (Path lib : MojangInstaller.classpath(vanilla)) {
+            if (dejaVus.add(lib)) cp.add(lib);
+        }
 
         String sep = System.getProperty("path.separator");
         String cpStr = cp.stream().map(Path::toString).collect(Collectors.joining(sep));

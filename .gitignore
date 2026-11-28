@@ -18,3 +18,14 @@ manifest.json
 dist/
 tools/
 signing-onboarding/
+# Artefacts produits en lancant le jeu depuis la racine du projet (gradlew run,
+# ou java -jar en cwd=projet) : configs generees par les mods et sortie de debug
+# de Mixin. Rien de tout cela n'appartient au depot.
+/.mixin.out/
+/config/
+/logs/
+/crash-reports/
+/saves/
+/options.txt
+/optionsof.txt
+/usercache.json
