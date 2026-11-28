@@ -24,13 +24,16 @@ class SettingsRamAutoTest {
     @BeforeEach
     void avant() throws Exception {
         realHome = System.getProperty("user.home");
-        System.setProperty("user.home", Files.createTempDirectory("nyle-ram-auto").toString());
+        System.setProperty("user.home", Files.createTempDirectory("nerd-ram-auto").toString());
+        // Sous Windows AppPaths lit %APPDATA%, pas user.home : on force la racine des données.
+        System.setProperty(AppPaths.PROP_RACINE, System.getProperty("user.home"));
         reset();
     }
 
     @AfterEach
     void apres() throws Exception {
         System.setProperty("user.home", realHome);
+        System.clearProperty(AppPaths.PROP_RACINE);
         reset();
     }
 
@@ -93,14 +96,14 @@ class SettingsRamAutoTest {
 
     @Test
     void ancienFichierAuDefaut_passeEnAuto() {
-        Settings s = Settings.parse("{\"ramMb\":4096,\"optionalIris\":true}");
+        Settings s = Settings.parse("{\"ramMb\":4096,\"closeOnLaunch\":false}");
         assertTrue(s.ramAuto, "clé absente + 4 Go (défaut historique) → Auto");
-        assertTrue(s.optionalIris, "les autres réglages sont gardés");
+        assertFalse(s.closeOnLaunch, "les autres réglages sont gardés");
     }
 
     @Test
     void ancienFichierSansRamMb_passeEnAuto() {
-        assertTrue(Settings.parse("{\"modeDeJeu\":\"pokenyle\"}").ramAuto);
+        assertTrue(Settings.parse("{\"fondActif\":true}").ramAuto);
     }
 
     @Test

@@ -34,7 +34,8 @@ public final class BrokenBootstrapDialog {
      *  older than this trigger the dialog. */
     public static final String MIN_REQUIRED_BOOTSTRAP = "0.3.10";
 
-    private static final String DOWNLOAD_URL = "https://nyle-mc-server.pages.dev/telecharger/";
+    private static final String DOWNLOAD_URL =
+            "https://github.com/" + fr.nylerp.launcher.config.Constants.PACK_REPO + "/releases/latest";
 
     /** Invoke at app start; returns true when the dialog was shown (caller should exit). */
     public static boolean showIfBootstrapTooOld(String installedBootstrapVersion) {
@@ -58,13 +59,13 @@ public final class BrokenBootstrapDialog {
         Label body = new Label(
             "Ton launcher (v" + installed + ") est trop ancien pour continuer.\n" +
             "Une version corrigée et beaucoup plus stable est disponible.\n\n" +
-            "Re-télécharge le launcher depuis le site officiel.");
-        body.setStyle("-fx-text-fill: #b6a8c6; -fx-font-size: 13px;");
+            "Re-télécharge le launcher depuis la page des versions.");
+        body.setStyle("-fx-text-fill: #b4b4bc; -fx-font-size: 13px;");
         body.setWrapText(true);
 
-        Button download = new Button("Aller sur nylerp.fr");
+        Button download = new Button("Télécharger la dernière version");
         download.setStyle(
-            "-fx-background-color: #ef4444; -fx-text-fill: white; -fx-font-weight: 700; " +
+            "-fx-background-color: #FFD700; -fx-text-fill: #0b0b0d; -fx-font-weight: 700; " +
             "-fx-padding: 12 28 12 28; -fx-background-radius: 6; -fx-font-size: 13px;");
         download.setOnAction(e -> {
             openInBrowser(DOWNLOAD_URL);
@@ -74,7 +75,7 @@ public final class BrokenBootstrapDialog {
 
         Button quit = new Button("Quitter");
         quit.setStyle(
-            "-fx-background-color: transparent; -fx-text-fill: #7a6f88; " +
+            "-fx-background-color: transparent; -fx-text-fill: #7c7c86; " +
             "-fx-padding: 12 18 12 18; -fx-background-radius: 6;");
         quit.setOnAction(e -> { Platform.exit(); System.exit(0); });
 
@@ -83,12 +84,12 @@ public final class BrokenBootstrapDialog {
 
         VBox root = new VBox(16, title, body, actions);
         root.setPadding(new Insets(28));
-        root.setStyle("-fx-background-color: #1a0e20; -fx-border-color: #3f2a55; -fx-border-width: 1;");
+        root.setStyle("-fx-background-color: #0e0e10; -fx-border-color: #2a2a30; -fx-border-width: 1;");
         root.setPrefWidth(440);
 
         Scene scene = new Scene(root);
         stage.setScene(scene);
-        stage.setTitle("NyleLauncher");
+        stage.setTitle(fr.nylerp.launcher.config.Constants.APP_NAME);
         stage.setOnCloseRequest(e -> { Platform.exit(); System.exit(0); });
         stage.show();
     }

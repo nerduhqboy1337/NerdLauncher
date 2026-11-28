@@ -18,11 +18,10 @@ import javafx.scene.shape.StrokeLineJoin;
 import javafx.util.Duration;
 
 /**
- * Les petits boutons d'icône de la barre du site ({@code .barre-icone} : 1,5617 rem, icône de 1,0938 rem en #5879b3,
- * bleu actif #10a7e6 au survol en 0,2 s). Sert aux commandes de la fenêtre (réduire, fermer), au son, aux réglages.
- * Icônes en traits arrondis (viewBox 24), comme celles du site.
+ * Petits boutons d'icône de la barre (1,56 rem, icône de 1,09 rem gris clair, jaune au survol en 0,2 s). Sert aux
+ * commandes de la fenêtre (réduire, fermer) et aux paramètres. Icônes en traits arrondis (viewBox 24).
  */
-public class BoutonIcone extends Pane implements Etat.Apercu {
+public class BoutonIcone extends Pane {
 
     public static final String REDUIRE = "M6 12.5h12";
     public static final String FERMER = "M7 7l10 10M17 7 7 17";
@@ -46,7 +45,7 @@ public class BoutonIcone extends Pane implements Etat.Apercu {
         fondSurvol.setCenterX(c / 2);
         fondSurvol.setCenterY(c / 2);
         fondSurvol.setRadius(c / 2);
-        fondSurvol.setFill(Color.rgb(255, 255, 255, 0.55));
+        fondSurvol.setFill(Color.rgb(255, 255, 255, 0.08));
         fondSurvol.setOpacity(0);
         trait.setContent(dessin);
         trait.setFill(null);
@@ -92,12 +91,4 @@ public class BoutonIcone extends Pane implements Etat.Apercu {
     /** Couleur de l'icône au repos (blanc sur une image, par exemple : la barre « sombre » du site). */
     public void setCouleur(Color c) { trait.setStroke(c); }
 
-    @Override
-    public void apercu(Etat etat) {
-        setDisable(etat == Etat.DESACTIVE);
-        trait.setStroke(etat == Etat.SURVOL || etat == Etat.PRESSE ? Jetons.ACTIF : Jetons.ICONE);
-        fondSurvol.setOpacity(etat == Etat.SURVOL ? 1 : 0);
-        setScaleX(etat == Etat.PRESSE ? 0.92 : 1);
-        setScaleY(etat == Etat.PRESSE ? 0.92 : 1);
-    }
 }

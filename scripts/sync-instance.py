@@ -1,197 +1,171 @@
 #!/usr/bin/env python3
 """
-Mirror a CurseForge (or vanilla) Minecraft instance into `pack/` so the modpack
-publish workflow ships exactly what the developer plays with — no drift, no
-hand-maintained subset of mods.
+Recopie une instance CurseForge NeoForge dans pack/, puis régénère manifest.json : le pack publié
+est exactement celui avec lequel tu joues.
 
-Default source:
-    ~/Documents/curseforge/minecraft/Instances/<AUTO-DETECTED>
+    python scripts/sync-instance.py                          # instance détectée automatiquement
+    python scripts/sync-instance.py --instance "C:/…/Instances/Mon pack"
+    python scripts/sync-instance.py --base-url https://exemple.fr/pack/   # hébergement perso
 
-The source directory can be overridden with --instance. The script:
-  1. Reads minecraftinstance.json to get mcVersion + fabric loader version
-  2. Wipes pack/ (keeping README.md) and re-copies the whitelisted folders/files
-  3. Invokes generate-manifest.py with the detected loader version
+Détection : parmi les instances CurseForge (~/curseforge/minecraft/Instances et
+~/Documents/curseforge/minecraft/Instances), celles en NeoForge pour la version de Minecraft du
+launcher ; s'il y en a plusieurs, celle dont le dossier mods/ a bougé en dernier.
 
-Run this before pushing: the Publish-modpack workflow takes it from there.
+Copié : mods/, config/, defaultconfigs/, kubejs/, fancymenu_data/, global_packs/, options.txt,
+servers.dat ; resourcepacks/ et shaderpacks/ (sous-dossiers zippés). Ignoré : mondes, journaux,
+captures, caches. pack/ est vidé avant la copie (README.md gardé).
 """
 import argparse
 import json
+import os
 import pathlib
-import re
 import shutil
+import stat
 import subprocess
 import sys
 import zipfile
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-PACK = ROOT / "pack"
-DEFAULT_CF = pathlib.Path.home() / "Documents" / "curseforge" / "minecraft" / "Instances"
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import _nerdpack as pk  # noqa: E402
 
-# Top-level names to mirror from the instance. Directories are copied
-# recursively; loose files are copied as-is. Everything else is ignored
-# (logs, saves, crash reports, launcher metadata, etc.).
-INCLUDE_DIRS = [
-    "mods", "config", "defaultconfigs",
-    "fancymenu_data", "global_packs",
+DOSSIERS_CF = [
+    pathlib.Path.home() / "curseforge" / "minecraft" / "Instances",
+    pathlib.Path.home() / "Documents" / "curseforge" / "minecraft" / "Instances",
 ]
-# resourcepacks/ and shaderpacks/ get special handling: their subdirectories
-# are zipped into single files so we ship a handful of .zip assets instead
-# of thousands of loose files on the GH release.
-PACK_DIRS = ["resourcepacks", "shaderpacks"]
-# Auto-populated per-mod caches (cobblemon pokedex, showdown battle data,
-# emotes, journeymap tiles, etc.) are NOT shipped — they are re-downloaded
-# by the mods themselves on first launch and bloat the release otherwise.
-INCLUDE_FILES = ["options.txt", "servers.dat"]
+DOSSIERS = ["mods", "config", "defaultconfigs", "kubejs", "fancymenu_data", "global_packs"]
+DOSSIERS_ZIPPES = ["resourcepacks", "shaderpacks"]
+FICHIERS = ["options.txt", "servers.dat"]
+IGNORES = {"crash-reports", "logs", "cache", ".cache", "debug", "backups"}
 
 
-def pick_instance(instances_dir: pathlib.Path) -> pathlib.Path:
-    """Pick the active Nyle server modpack instance. Prefer an exact
-    'SAISON' folder, else fall back to the most-recently-modified mods/.
-    Skips copies/backups suffixed 'copie'."""
-    if not instances_dir.is_dir():
-        print(f"ERROR: no instances directory at {instances_dir}", file=sys.stderr)
-        sys.exit(1)
-    candidates = [p for p in instances_dir.iterdir()
-                  if p.is_dir() and not p.name.startswith(".")
-                  and "COPIE" not in p.name.upper()]
-    if not candidates:
-        print(f"ERROR: no instances found under {instances_dir}", file=sys.stderr)
-        sys.exit(1)
-    saison = [p for p in candidates if "SAISON" in p.name.upper()]
-    if saison:
-        saison.sort(key=lambda p: -(p / "mods").stat().st_mtime
-                    if (p / "mods").is_dir() else 0)
-        return saison[0]
-    # Fallback: instance whose mods/ was touched most recently
-    def mods_mtime(p):
-        m = p / "mods"
-        return m.stat().st_mtime if m.is_dir() else 0
-    candidates.sort(key=lambda p: -mods_mtime(p))
-    return candidates[0]
-
-
-def read_versions(instance: pathlib.Path):
+def lire_instance(instance: pathlib.Path):
+    """(version MC, type de loader, version du loader) d'une instance CurseForge, ou None."""
     meta = instance / "minecraftinstance.json"
-    if not meta.is_file():
-        print(f"ERROR: {meta} not found — is this a CurseForge instance?",
-              file=sys.stderr)
-        sys.exit(1)
-    d = json.loads(meta.read_text())
-    mc = d.get("gameVersion") or "1.21.1"
-    modloader = d.get("baseModLoader", {}).get("name") or ""
-    # e.g. "fabric-0.18.4-1.21.1"
-    m = re.match(r"(fabric|forge|neoforge)-([\w.+-]+)-(\d[\w.]*)", modloader)
-    if not m:
-        print(f"WARN: could not parse modloader '{modloader}', keeping defaults",
-              file=sys.stderr)
-        return mc, "fabric", "0.18.4"
-    return mc, m.group(1), m.group(2)
+    try:
+        d = json.loads(meta.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    mc = d.get("gameVersion") or ""
+    chargeur = d.get("baseModLoader") or {}
+    nom = chargeur.get("name") or ""            # « neoforge-21.1.268 », « fabric-0.19.3-26.2 »
+    type_, _, reste = nom.partition("-")
+    version = chargeur.get("forgeVersion") or reste
+    if version.endswith("-" + mc):
+        version = version[: -len(mc) - 1]
+    return mc, type_.lower(), version
 
 
-def clean_pack():
-    if not PACK.is_dir():
-        PACK.mkdir(parents=True)
-        return
-    def on_rm_error(func, path, exc_info):
-        import os, stat
-        try:
-            os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
-            func(path)
-        except Exception:
-            pass
-    for child in PACK.iterdir():
-        if child.name == "README.md":
+def choisir_instance(mc_voulu: str) -> pathlib.Path:
+    candidates = []
+    for racine in DOSSIERS_CF:
+        if not racine.is_dir():
             continue
-        if child.is_dir():
-            shutil.rmtree(child, onerror=on_rm_error)
+        for p in racine.iterdir():
+            info = lire_instance(p) if p.is_dir() else None
+            if info and info[1] == "neoforge" and info[0] == mc_voulu:
+                mods = p / "mods"
+                candidates.append((mods.stat().st_mtime if mods.is_dir() else 0, p))
+    if not candidates:
+        sys.exit(f"ERREUR : aucune instance CurseForge NeoForge {mc_voulu} trouvée dans "
+                 f"{', '.join(str(d) for d in DOSSIERS_CF)}. Indique-la avec --instance.")
+    candidates.sort(key=lambda c: -c[0])
+    if len(candidates) > 1:
+        print("Plusieurs instances possibles (la plus récente est prise) :")
+        for _, p in candidates:
+            print(f"   {p.name}")
+    return candidates[0][1]
+
+
+def vider(pack: pathlib.Path):
+    pack.mkdir(parents=True, exist_ok=True)
+
+    def forcer(fonction, chemin, _exc):
+        os.chmod(chemin, stat.S_IWRITE | stat.S_IREAD)
+        fonction(chemin)
+
+    for enfant in pack.iterdir():
+        if enfant.name == "README.md":
+            continue
+        if enfant.is_dir():
+            shutil.rmtree(enfant, onerror=forcer)
         else:
-            try: child.unlink()
-            except Exception: pass
+            enfant.unlink()
 
 
-def copy_tree(src: pathlib.Path, dst: pathlib.Path):
-    """Copy dir tree, skipping typical junk that shouldn't ship to players."""
-    def ignore(path, names):
-        skipped = set()
-        for n in names:
-            if n.startswith(".") or n.endswith((".log", ".tmp")):
-                skipped.add(n)
-            if n in {"crash-reports", "logs", "cache", "debug"}:
-                skipped.add(n)
-        return skipped
-    shutil.copytree(src, dst, ignore=ignore, dirs_exist_ok=True)
+def copier_dossier(src: pathlib.Path, dst: pathlib.Path):
+    def ignorer(_chemin, noms):
+        return {n for n in noms
+                if n.startswith(".") or n.endswith((".log", ".tmp", ".bak")) or n in IGNORES}
+    shutil.copytree(src, dst, ignore=ignorer, dirs_exist_ok=True)
 
 
-def zip_packs(src: pathlib.Path, dst: pathlib.Path):
-    """Mirror a resourcepacks/ or shaderpacks/ directory into `dst`, zipping
-    any unpacked subfolder into a single .zip. Minecraft reads zipped packs
-    natively; shipping them unpacked would mean thousands of release assets
-    instead of a handful of zips."""
+def zipper(src: pathlib.Path, dst: pathlib.Path) -> int:
+    """Minecraft lit les packs zippés : un sous-dossier devient un seul .zip plutôt que des
+    milliers de fichiers dans la release."""
     dst.mkdir(parents=True, exist_ok=True)
-    count = 0
-    for child in src.iterdir():
-        if child.name.startswith(".") or child.name.endswith(".tmp"):
+    n = 0
+    for enfant in sorted(src.iterdir()):
+        if enfant.name.startswith(".") or enfant.name.endswith(".tmp"):
             continue
-        if child.is_dir():
-            zip_path = dst / (child.name + ".zip")
-            with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-                for f in child.rglob("*"):
+        if enfant.is_dir():
+            with zipfile.ZipFile(dst / (enfant.name + ".zip"), "w", zipfile.ZIP_DEFLATED) as z:
+                for f in sorted(enfant.rglob("*")):
                     if f.is_file():
-                        zf.write(f, f.relative_to(child))
-            count += 1
-        elif child.is_file():
-            shutil.copy2(child, dst / child.name)
-            count += 1
-    return count
+                        z.write(f, f.relative_to(enfant).as_posix())
+        else:
+            shutil.copy2(enfant, dst / enfant.name)
+        n += 1
+    return n
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--instance", type=pathlib.Path, default=None,
-                    help="Path to the CurseForge instance directory")
-    ap.add_argument("--release", default="pack-latest")
+    ap = argparse.ArgumentParser(description="Recopie une instance CurseForge NeoForge dans pack/.")
+    ap.add_argument("--instance", type=pathlib.Path, default=None, help="dossier de l'instance CurseForge")
+    ap.add_argument("--pack", type=pathlib.Path, default=pk.PACK, help="dossier du pack (défaut : pack/)")
+    ap.add_argument("--out", type=pathlib.Path, default=pk.MANIFEST, help="manifeste à écrire")
+    ap.add_argument("--repo", default=None, help="transmis à generate-manifest.py")
+    ap.add_argument("--base-url", default=None, help="transmis à generate-manifest.py")
     args = ap.parse_args()
 
-    instance = args.instance or pick_instance(DEFAULT_CF)
-    print(f"Source instance: {instance.name}")
+    mc_launcher = pk.version_mc()
+    instance = (args.instance.expanduser().resolve() if args.instance else choisir_instance(mc_launcher))
+    info = lire_instance(instance)
+    if info is None:
+        sys.exit(f"ERREUR : {instance / 'minecraftinstance.json'} illisible : est-ce une instance CurseForge ?")
+    mc, type_, version = info
+    print(f"Instance : {instance.name} (Minecraft {mc}, {type_} {version})")
+    if type_ != "neoforge":
+        sys.exit(f"ERREUR : l'instance est en {type_}, le launcher installe NeoForge.")
+    if mc != mc_launcher:
+        sys.exit(f"ERREUR : l'instance est en Minecraft {mc}, le launcher en {mc_launcher} (MC_VERSION).")
+    if version != pk.version_neoforge():
+        print(f"Note : NeoForge {version} dans l'instance, {pk.version_neoforge()} par défaut dans le "
+              f"launcher. Le manifeste annonce {version} : c'est celle que les joueurs installeront.")
 
-    mc_ver, loader_type, loader_ver = read_versions(instance)
-    print(f"  mcVersion = {mc_ver}")
-    print(f"  loader    = {loader_type} {loader_ver}")
-
-    clean_pack()
-
-    copied_dirs = 0
-    copied_files = 0
-    for name in INCLUDE_DIRS:
-        src = instance / name
+    pack = args.pack.expanduser().resolve()
+    vider(pack)
+    for nom in DOSSIERS:
+        src = instance / nom
         if src.is_dir():
-            dst = PACK / name
-            copy_tree(src, dst)
-            copied_dirs += 1
-            print(f"  + {name}/ ({sum(1 for _ in dst.rglob('*') if _.is_file())} files)")
-    for name in PACK_DIRS:
-        src = instance / name
-        if src.is_dir():
-            dst = PACK / name
-            n = zip_packs(src, dst)
-            if n > 0:
-                copied_dirs += 1
-                print(f"  + {name}/ ({n} packs, zipped)")
-    for name in INCLUDE_FILES:
-        src = instance / name
-        if src.is_file():
-            shutil.copy2(src, PACK / name)
-            copied_files += 1
-            print(f"  + {name}")
-    print(f"Copied {copied_dirs} directories and {copied_files} files into pack/")
+            copier_dossier(src, pack / nom)
+            print(f"  + {nom}/ ({sum(1 for f in (pack / nom).rglob('*') if f.is_file())} fichiers)")
+    for nom in DOSSIERS_ZIPPES:
+        src = instance / nom
+        if src.is_dir() and any(src.iterdir()):
+            print(f"  + {nom}/ ({zipper(src, pack / nom)} packs)")
+    for nom in FICHIERS:
+        if (instance / nom).is_file():
+            shutil.copy2(instance / nom, pack / nom)
+            print(f"  + {nom}")
 
-    # Regenerate manifest.json using the detected loader version
-    subprocess.run([sys.executable, str(ROOT / "scripts" / "generate-manifest.py"),
-                    "--release", args.release,
-                    "--mc", mc_ver,
-                    "--loader-type", loader_type,
-                    "--loader-version", loader_ver], check=True)
+    sys.stdout.flush()  # garder l'ordre des messages quand la sortie est redirigée
+    cmd = [sys.executable, str(pathlib.Path(__file__).resolve().parent / "generate-manifest.py"),
+           "--pack", str(pack), "--out", str(args.out), "--mc", mc, "--loader-version", version]
+    if args.repo:
+        cmd += ["--repo", args.repo]
+    if args.base_url:
+        cmd += ["--base-url", args.base_url]
+    sys.exit(subprocess.run(cmd).returncode)
 
 
 if __name__ == "__main__":

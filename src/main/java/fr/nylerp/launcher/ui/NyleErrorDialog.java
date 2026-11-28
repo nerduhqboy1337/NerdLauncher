@@ -58,7 +58,7 @@ public final class NyleErrorDialog {
         header.setAlignment(Pos.CENTER_LEFT);
 
         Label body = new Label(message);
-        body.setStyle("-fx-text-fill: #d6cde2; -fx-font-size: 13.5px;");
+        body.setStyle("-fx-text-fill: #e6e6ea; -fx-font-size: 13.5px;");
         body.setWrapText(true);
         body.setMaxWidth(440);
 
@@ -68,9 +68,9 @@ public final class NyleErrorDialog {
             VBox stepBox = new VBox(7);
             for (String s : steps) {
                 Label dot = new Label("•");
-                dot.setStyle("-fx-text-fill: #f0b429; -fx-font-size: 14px; -fx-font-weight: 900;");
+                dot.setStyle("-fx-text-fill: #FFD700; -fx-font-size: 14px; -fx-font-weight: 900;");
                 Label txt = new Label(s);
-                txt.setStyle("-fx-text-fill: #b6a8c6; -fx-font-size: 12.5px;");
+                txt.setStyle("-fx-text-fill: #b4b4bc; -fx-font-size: 12.5px;");
                 txt.setWrapText(true);
                 txt.setMaxWidth(410);
                 HBox line = new HBox(9, dot, txt);
@@ -79,21 +79,21 @@ public final class NyleErrorDialog {
             }
             VBox card = new VBox(stepBox);
             card.setPadding(new Insets(12, 14, 12, 14));
-            card.setStyle("-fx-background-color: #241430; -fx-background-radius: 10; "
-                    + "-fx-border-color: #3f2a55; -fx-border-width: 1; -fx-border-radius: 10;");
+            card.setStyle("-fx-background-color: #17171a; -fx-background-radius: 10; "
+                    + "-fx-border-color: #2a2a30; -fx-border-width: 1; -fx-border-radius: 10;");
             root.getChildren().add(card);
         }
 
         if (technical != null && !technical.isBlank()) {
             Label tech = new Label("Détail technique : " + technical);
-            tech.setStyle("-fx-text-fill: #7a6f88; -fx-font-size: 10.5px;");
+            tech.setStyle("-fx-text-fill: #7c7c86; -fx-font-size: 10.5px;");
             tech.setWrapText(true);
             tech.setMaxWidth(440);
             root.getChildren().add(tech);
         }
 
         Button ok = new Button("Compris");
-        ok.setStyle("-fx-background-color: #f0b429; -fx-text-fill: #241430; -fx-font-weight: 800; "
+        ok.setStyle("-fx-background-color: #FFD700; -fx-text-fill: #17171a; -fx-font-weight: 800; "
                 + "-fx-font-size: 13px; -fx-background-radius: 8; -fx-padding: 8 26 8 26; -fx-cursor: hand;");
         ok.setOnAction(e -> stage.close());
         HBox actions = new HBox(ok);
@@ -101,7 +101,7 @@ public final class NyleErrorDialog {
         root.getChildren().add(actions);
 
         root.setPadding(new Insets(22, 24, 18, 24));
-        root.setStyle("-fx-background-color: #1a0e20; -fx-border-color: #3f2a55; -fx-border-width: 1; "
+        root.setStyle("-fx-background-color: #0e0e10; -fx-border-color: #2a2a30; -fx-border-width: 1; "
                 + "-fx-background-radius: 14; -fx-border-radius: 14;");
         root.setMaxWidth(500);
 

@@ -32,7 +32,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: bootstrap-jar
-          path: bootstrap/build/libs/nylelauncher-bootstrap-*.jar
+          path: bootstrap/build/libs/nerdlauncher-bootstrap-*.jar
 
   native:
     name: Native bootstrap installer (${{ matrix.os }})
@@ -109,7 +109,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          JAR=$(ls bootstrap/build/libs/nylelauncher-bootstrap-*.jar | head -1)
+          JAR=$(ls bootstrap/build/libs/nerdlauncher-bootstrap-*.jar | head -1)
           VER="${GITHUB_REF_NAME#v}"
           case "${{ matrix.ext }}" in
             msi) TYPE=msi ;;
@@ -164,17 +164,17 @@ jobs:
               EXTRA_ARGS+=(
                 --win-shortcut
                 --win-menu
-                --win-menu-group "NyleRP"
+                --win-menu-group "Nerds Nations"
                 --win-per-user-install
-                --win-upgrade-uuid "8c1d3a4e-9f5b-4d72-a8b6-7e5c2d1f4a93"
+                --win-upgrade-uuid "3d6bac58-39e3-44c1-a462-4065014b0337"
               )
               ;;
             linux)
               EXTRA_ARGS+=(
                 --linux-shortcut
-                --linux-menu-group "NyleRP"
+                --linux-menu-group "Nerds Nations"
                 --linux-app-category "Game"
-                --linux-deb-maintainer "support@nylerp.fr"
+                --linux-deb-maintainer "${{ vars.DEB_MAINTAINER || 'nerd-launcher@users.noreply.github.com' }}"
               )
               ;;
             mac)
@@ -182,8 +182,8 @@ jobs:
               # in-place .app replacement performed by MacUpdater to be considered
               # an upgrade by macOS Launch Services).
               EXTRA_ARGS+=(
-                --mac-package-name "NyleLauncher"
-                --mac-package-identifier "fr.nylerp.launcher"
+                --mac-package-name "Nerd Launcher"
+                --mac-package-identifier "fr.nerdnations.launcher"
               )
               # Hardened-runtime codesign during packaging when the Apple cert
               # was imported by the previous step (mac_sign=1).
@@ -198,7 +198,7 @@ jobs:
           esac
 
           # Windows: feed jpackage our full main.wxs override (forked from OpenJDK 21u
-          # source) which adds a "Lancer NyleLauncher maintenant" exit-dialog checkbox.
+          # source) which adds a "Lancer Nerd Launcher maintenant" exit-dialog checkbox.
           # Linux/Mac don't use WiX so the dir is harmless there but we only pass it on
           # Windows to avoid surprise file collisions.
           RESOURCE_ARGS=()
@@ -211,16 +211,16 @@ jobs:
           jpackage \
             --verbose \
             --type "$TYPE" \
-            --name NyleLauncher \
+            --name NerdLauncher \
             --app-version "$APP_VER" \
             --input bootstrap/build/libs \
             --main-jar "$(basename "$JAR")" \
             --main-class fr.nylerp.bootstrap.Bootstrap \
             --dest dist \
             --java-options "-Xmx1024m" \
-            --vendor "NyleRP" \
-            --description "NyleRP Minecraft Launcher" \
-            --copyright "NyleRP" \
+            --vendor "Nerds Nations" \
+            --description "Launcher Minecraft de Nerds Nations" \
+            --copyright "Nerds Nations" \
             --icon "$ICON" \
             --add-modules "$ALL_MODULES" \
             "${RESOURCE_ARGS[@]}" \
@@ -228,17 +228,17 @@ jobs:
             || { echo "jpackage failed"; exit 1; }
 
           # Rename outputs to the convention SelfUpdater + the site /api/launcher
-          # functions match. Names: NyleLauncher-<platform>-v<ver>.<ext>.
+          # functions match. Names: NerdLauncher-<platform>-v<ver>.<ext>.
           # NB: jpackage names the DMG after $APP_VER (which differs from $VER on
           # macOS due to the leading-zero workaround), so use the actual disk file.
           case "${{ matrix.platform }}" in
             windows)
-              [ -f "dist/NyleLauncher-${APP_VER}.msi" ] \
-                && mv "dist/NyleLauncher-${APP_VER}.msi" "dist/NyleLauncher-windows-v${VER}.msi"
+              [ -f "dist/NerdLauncher-${APP_VER}.msi" ] \
+                && mv "dist/NerdLauncher-${APP_VER}.msi" "dist/NerdLauncher-windows-v${VER}.msi"
               ;;
             mac)
-              [ -f "dist/NyleLauncher-${APP_VER}.dmg" ] \
-                && mv "dist/NyleLauncher-${APP_VER}.dmg" "dist/NyleLauncher-mac-v${VER}.dmg"
+              [ -f "dist/NerdLauncher-${APP_VER}.dmg" ] \
+                && mv "dist/NerdLauncher-${APP_VER}.dmg" "dist/NerdLauncher-mac-v${VER}.dmg"
               ;;
           esac
           ls -la dist/
@@ -255,7 +255,7 @@ jobs:
             echo "ℹ️ Skipping notarization (no signing identity or APPLE_DEVELOPER_ID)."
             exit 0
           fi
-          DMG=$(ls dist/NyleLauncher-mac-v*.dmg | head -1)
+          DMG=$(ls dist/NerdLauncher-mac-v*.dmg | head -1)
           xcrun notarytool submit "$DMG" \
             --apple-id "$APPLE_ID" --password "$APPLE_APP_PASS" --team-id "$TEAM_ID" \
             --wait --timeout 30m
@@ -280,7 +280,7 @@ jobs:
           if (-not $signtool) { Write-Error "signtool.exe not found on runner"; exit 1 }
           $msi = (Get-ChildItem dist\*.msi | Select-Object -First 1).FullName
           & $signtool.FullName sign /f $pfx /p $env:PFX_PASS /fd SHA256 `
-            /tr http://timestamp.digicert.com /td SHA256 /d "NyleLauncher" $msi
+            /tr http://timestamp.digicert.com /td SHA256 /d "Nerd Launcher" $msi
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Remove-Item $pfx
           Write-Host "✅ MSI signed"
@@ -289,7 +289,7 @@ jobs:
         if: matrix.platform == 'windows'
         shell: bash
         run: |
-          JAR=$(ls bootstrap/build/libs/nylelauncher-bootstrap-*.jar | head -1)
+          JAR=$(ls bootstrap/build/libs/nerdlauncher-bootstrap-*.jar | head -1)
           VER="${GITHUB_REF_NAME#v}"
           DEPS=$(jdeps --print-module-deps --ignore-missing-deps --multi-release 21 "$JAR")
           ALL_MODULES="${DEPS},jdk.crypto.ec,jdk.crypto.cryptoki,jdk.naming.dns,jdk.localedata,jdk.charsets,jdk.zipfs,jdk.unsupported,javafx.base,javafx.graphics,javafx.controls,javafx.fxml,javafx.media,javafx.swing,javafx.web,jdk.jfr,java.scripting,java.management"
@@ -297,19 +297,19 @@ jobs:
           mkdir -p portable
           jpackage \
             --type app-image \
-            --name NyleLauncher \
+            --name NerdLauncher \
             --app-version "$VER" \
             --input bootstrap/build/libs \
             --main-jar "$(basename "$JAR")" \
             --main-class fr.nylerp.bootstrap.Bootstrap \
             --dest portable \
             --java-options "-Xmx1024m" \
-            --vendor "NyleRP" \
-            --description "NyleRP Minecraft Launcher" \
-            --copyright "NyleRP" \
+            --vendor "Nerds Nations" \
+            --description "Launcher Minecraft de Nerds Nations" \
+            --copyright "Nerds Nations" \
             --icon "$ICON" \
             --add-modules "$ALL_MODULES"
-          7z a -r "dist/NyleLauncher-windows-portable-v${VER}.zip" "./portable/NyleLauncher" -mx=5
+          7z a -r "dist/NerdLauncher-windows-portable-v${VER}.zip" "./portable/NerdLauncher" -mx=5
 
       - uses: actions/upload-artifact@v4
         with:
@@ -328,7 +328,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: NyleLauncher ${{ github.ref_name }}
+          name: NerdLauncher ${{ github.ref_name }}
           files: |
             artifacts/bootstrap-jar/*
             artifacts/bootstrap-windows/*

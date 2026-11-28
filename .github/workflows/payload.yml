@@ -1,8 +1,8 @@
 name: Build payload
 
-# Triggered on tags like `payload-1.0.0`. Builds the launcher uberjar and
-# attaches it to a release named the same. The bootstrap reads
-# manifest.json (hosted on the website) to find the URL of this jar.
+# Déclenché par un tag `payload-1.0.0`. Construit le jar du launcher, l'attache à une release
+# du même nom, puis recopie manifest.json dans la release `payload-latest` : c'est là que le
+# bootstrap (Bootstrap.PROD_MANIFEST_URL) va chercher la version à télécharger.
 
 on:
   push:
@@ -15,6 +15,8 @@ permissions:
 jobs:
   build:
     name: Build payload uberjar
+    # payload-latest est une release « boîte aux lettres », pas une version à construire.
+    if: github.ref_name != 'payload-latest'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +35,7 @@ jobs:
       - name: Locate jar + compute SHA-256 + version
         id: meta
         run: |
-          JAR=$(ls build/libs/nylelauncher-*.jar | head -1)
+          JAR=$(ls build/libs/nerdlauncher-*.jar | head -1)
           BASENAME=$(basename "$JAR")
           # The payload tag looks like `payload-1.2.3`; strip the prefix for the
           # version we publish in the manifest.
@@ -51,24 +53,12 @@ jobs:
           cat > dist/manifest.json <<EOF
           {
             "version": "${{ steps.meta.outputs.version }}",
-            "jar_url": "https://github.com/NYL3E/NyleLauncher/releases/download/${{ github.ref_name }}/payload-${{ steps.meta.outputs.version }}.jar",
+            "jar_url": "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/payload-${{ steps.meta.outputs.version }}.jar",
             "main_class": "fr.nylerp.launcher.Main",
             "sha256": "${{ steps.meta.outputs.sha256 }}"
           }
           EOF
           cat dist/manifest.json
-
-      - name: Job summary (manifest content to copy to website)
-        run: |
-          {
-            echo '## Payload v${{ steps.meta.outputs.version }} ready'
-            echo ''
-            echo 'Copy this manifest into `site-mc/public/launcher/manifest.json` and redeploy:'
-            echo ''
-            echo '```json'
-            cat dist/manifest.json
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Create release + upload assets
         uses: softprops/action-gh-release@v2
@@ -83,3 +73,13 @@ jobs:
             **You should not download this directly.** The bootstrap fetches it
             automatically when its manifest points here. The MSI/DMG/DEB
             installer that users actually download is on the `v*` releases.
+
+      - name: Publier le manifeste dans payload-latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Prérelease : /releases/latest (mise à jour du launcher) doit rester sur les tags v*.
+          if ! gh release view payload-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create payload-latest --repo "$GITHUB_REPOSITORY" --prerelease --title "Payload (dernier)" --notes "Manifeste lu par le bootstrap. Ne pas supprimer."
+          fi
+          gh release upload payload-latest dist/manifest.json --repo "$GITHUB_REPOSITORY" --clobber

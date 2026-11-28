@@ -15,8 +15,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 
 /**
- * Checks GitHub Releases for a newer launcher version.
- * Uses the public API — no token needed (repo is public).
+ * Checks GitHub Releases of {@link Constants#PACK_REPO} for a newer launcher version (tags vX.Y.Z).
+ * Uses the public API — no token needed (repo is public). Disabled while PACK_REPO is still the
+ * {@code YOUR-USER} placeholder, so the fork can never pull another project's installer.
  */
 public final class SelfUpdater {
 
@@ -25,8 +26,9 @@ public final class SelfUpdater {
 
     // Listing all releases (not /latest) so we can skip auxiliary tags like
     // `pack-latest` which is the modpack assets release, not a launcher build.
-    private static final String RELEASES_API =
-            "https://api.github.com/repos/NYL3E/NyleLauncher/releases?per_page=20";
+    private static String releasesApi() {
+        return "https://api.github.com/repos/" + Constants.PACK_REPO + "/releases?per_page=20";
+    }
 
     public record Info(boolean hasUpdate, String latestTag, String currentTag, String releaseUrl) {}
 
@@ -48,11 +50,11 @@ public final class SelfUpdater {
         // Conséquence pratique : ne PAS lever cette garde pour « réactiver les MAJ en DEV ». Ce
         // serait rebrancher la voie qui réinstalle, à la place de celle qui n'a pas besoin de le
         // faire. Le test bootstrap/DevUpdatePathTest verrouille l'autre bout de la chaîne.
-        if (fr.nylerp.launcher.config.Channel.isDev())
+        if (fr.nylerp.launcher.config.Channel.isDev() || Constants.depotNonConfigure())
             return CompletableFuture.completedFuture(new Info(false, "", "v" + installedVersion(), ""));
         return CompletableFuture.supplyAsync(() -> {
             try {
-                String json = Downloader.toString(RELEASES_API);
+                String json = Downloader.toString(releasesApi());
                 com.google.gson.JsonArray arr = com.google.gson.JsonParser
                         .parseString(json).getAsJsonArray();
                 JsonObject best = null;
@@ -129,9 +131,9 @@ public final class SelfUpdater {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 String fileName = installerFileName(tag);
-                String url = "https://github.com/NYL3E/NyleLauncher/releases/download/" + tag + "/" + fileName;
+                String url = "https://github.com/" + Constants.PACK_REPO + "/releases/download/" + tag + "/" + fileName;
                 String suffix = fileName.substring(fileName.lastIndexOf('.'));
-                Path dest = Files.createTempFile("nyle-update-", suffix);
+                Path dest = Files.createTempFile("nerd-update-", suffix);
                 LOG.info("Downloading update {} → {}", url, dest);
                 Downloader.toFile(url, dest, (done, total) -> {
                     if (onProgress != null) onProgress.accept(done, total);
@@ -169,9 +171,9 @@ public final class SelfUpdater {
         String os = osKey();
         String version = tag.startsWith("v") ? tag.substring(1) : tag;
         return switch (os) {
-            case "windows" -> "NyleLauncher-windows-" + tag + ".msi";
-            case "linux"   -> "nylelauncher_" + version + "_amd64.deb";
-            case "mac"     -> "NyleLauncher-mac-" + tag + ".dmg";
+            case "windows" -> "NerdLauncher-windows-" + tag + ".msi";
+            case "linux"   -> "nerdlauncher_" + version + "_amd64.deb";
+            case "mac"     -> "NerdLauncher-mac-" + tag + ".dmg";
             default -> throw new UnsupportedOperationException(
                     "No installer asset published for " + System.getProperty("os.name"));
         };

@@ -44,8 +44,8 @@ public final class MacUpdater {
         String pathStr = installedApp.toAbsolutePath().toString();
         if (pathStr.startsWith("/Volumes/")) {
             throw new IOException(
-                "NyleLauncher is running from a DMG mount (" + pathStr + ").\n"
-                + "Drag NyleLauncher.app into /Applications first, then re-launch from there.\n"
+                "Nerd Launcher is running from a DMG mount (" + pathStr + ").\n"
+                + "Drag Nerd Launcher.app into /Applications first, then re-launch from there.\n"
                 + "In-place update refuses to overwrite a read-only mount.");
         }
         LOG.info("In-place update target: {}", installedApp);
@@ -63,7 +63,7 @@ public final class MacUpdater {
         LOG.info("Found bundle in DMG: {}", sourceApp);
 
         // 3) Stage copy outside the mount
-        Path staged = Paths.get("/tmp/NyleLauncherUpdate-" + System.currentTimeMillis() + ".app");
+        Path staged = Paths.get("/tmp/NerdLauncherUpdate-" + System.currentTimeMillis() + ".app");
         run("cp", "-R", sourceApp.toString(), staged.toString());
         LOG.info("Staged copy: {}", staged);
 

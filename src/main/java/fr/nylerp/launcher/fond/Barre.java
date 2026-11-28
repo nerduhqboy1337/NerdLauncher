@@ -25,9 +25,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * <p>Sur Windows et Linux, un clic gauche ouvre directement le launcher (comme Discord ou Steam) ;
  * sur macOS, un clic déroule le menu, comme toutes les icônes de la barre des menus.
  *
- * <p>Image : {@code /images/barre/barre-macTemplate.png} (monochrome, adapté au thème clair ou
- * sombre de la barre des menus) et {@code /images/barre/barre-couleur.png} quand le lot des médias
- * les fournira ; d'ici là, le logo du launcher.
+ * <p>Image : la marque Nerd Launcher ({@code ui.nerd.Marque}), en gabarit monochrome sous macOS.
  *
  * <p>GNOME sans extension d'icônes d'état n'a pas de zone de notification : {@link #installer}
  * renvoie alors {@code null} et le launcher se passe d'icône (voir {@link Fond}).
@@ -105,23 +103,16 @@ final class Barre {
     }
 
     private static Image image() {
-        String chemin = Systeme.mac() ? "/images/barre/barre-macTemplate.png" : "/images/barre/barre-couleur.png";
-        BufferedImage img = lire(chemin);
-        if (img == null) {
-            img = lire("/images/logo-mark.png");
-            if (img == null) return new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
-            // La barre des menus macOS teint l'image (noir sur barre claire, blanc sur sombre) :
-            // en silhouette pleine, le coffre devenait une tache. On découpe la bande rouge et le
-            // fond du coffre pour garder le couvercle et le rebord, lisibles à 18 pt.
-            if (Systeme.mac()) img = gabarit(img);
-        }
-        // Taille logique de la zone (16 px sous Windows à 100 %, 18 pt sous macOS), déclinée pour les
-        // écrans à haute densité : AWT choisit la variante adaptée, sans flou de mise à l'échelle.
+        // La marque Nerd Launcher, dessinée à chaque taille utile (aucune image à embarquer). Sous
+        // macOS la barre des menus teint l'image : on passe par le gabarit monochrome.
         java.awt.Dimension d = SystemTray.getSystemTray().getTrayIconSize();
         int base = Math.max(16, Math.min(d.width, d.height));
         int[] facteurs = { 100, 125, 150, 200 };
         Image[] variantes = new Image[facteurs.length];
-        for (int i = 0; i < facteurs.length; i++) variantes[i] = reduire(img, base * facteurs[i] / 100);
+        for (int i = 0; i < facteurs.length; i++) {
+            BufferedImage img = fr.nylerp.launcher.ui.nerd.Marque.dessiner(base * facteurs[i] / 100);
+            variantes[i] = Systeme.mac() ? gabarit(img) : img;
+        }
         return new java.awt.image.BaseMultiResolutionImage(variantes);
     }
 

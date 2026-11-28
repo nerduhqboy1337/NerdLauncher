@@ -67,7 +67,7 @@ public final class JavaRuntime {
             // « could not open …/lib/jvm.cfg » dans une boîte Windows.
             throw new IOException("Java n'a pas pu être installé complètement (dossier "
                     + root + "). Un antivirus bloque probablement l'écriture : autorise le dossier "
-                    + "NyleLauncher, puis relance.");
+                    + "Nerd Launcher, puis relance.");
         }
         LOG.info("JRE installed at {}", javaBin);
         return javaBin;

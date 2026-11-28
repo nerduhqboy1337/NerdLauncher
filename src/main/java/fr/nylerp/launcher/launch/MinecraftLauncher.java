@@ -19,11 +19,11 @@ import java.util.stream.Collectors;
 import fr.nylerp.launcher.util.SystemRam;
 
 /**
- * End-to-end Minecraft launcher:
+ * End-to-end Minecraft launcher (fork Nerd Launcher — NeoForge) :
  *  1) ensures a Temurin 21 JRE is available
  *  2) ensures vanilla Minecraft 1.21.1 (version json, client jar, libraries, assets) is installed
- *  3) ensures Fabric loader is installed and produces the merged classpath
- *  4) spawns the game process with the right args (auth, --server, --gameDir, etc.)
+ *  3) runs the NeoForge official installer in --installClient mode and parses its version.json
+ *  4) spawns the game process with NeoForge's JVM args (module path), game args and mainClass
  */
 public final class MinecraftLauncher {
 
@@ -39,17 +39,21 @@ public final class MinecraftLauncher {
         return launch(account, ramMb, joinServer, null, listener);
     }
 
+    /**
+     * @param loaderVersion version NeoForge imposée par le manifest du modpack, ou {@code null} pour
+     *                      retomber sur {@link Constants#NEOFORGE_VERSION}. Le paramètre a gardé le
+     *                      type historique (chaîne) pour ne pas casser les appelants.
+     */
     public static Process launch(Account account, int ramMb, boolean joinServer,
-                                 String fabricVersion, Listener listener)
+                                 String loaderVersion, Listener listener)
             throws IOException {
         Listener l = listener != null ? listener : new Listener() {
             public void onStatus(String s) {}
             public void onProgress(long d, long t) {}
         };
 
-        // Fall back to a reasonable default if the manifest didn't specify one
-        String loaderVer = (fabricVersion == null || fabricVersion.isBlank())
-                ? "0.18.4" : fabricVersion;
+        String neoforgeVer = (loaderVersion == null || loaderVersion.isBlank())
+                ? Constants.NEOFORGE_VERSION : loaderVersion;
 
         l.onStatus("Préparation du runtime Java…");
         Path java = JavaRuntime.ensure((d, t) -> l.onProgress(d, t));
@@ -57,30 +61,22 @@ public final class MinecraftLauncher {
         l.onStatus("Téléchargement de Minecraft " + Constants.MC_VERSION + "…");
         JsonObject vanilla = MojangInstaller.install(Constants.MC_VERSION, (d, t) -> l.onProgress(d, t));
 
-        l.onStatus("Installation de Fabric " + Constants.LOADER + " " + loaderVer + "…");
-        FabricInstaller.Result fabric = FabricInstaller.install(Constants.MC_VERSION, loaderVer);
+        l.onStatus("Installation de NeoForge " + neoforgeVer + "…");
+        NeoForgeInstaller.Result neoforge = NeoForgeInstaller.install(Constants.MC_VERSION, neoforgeVer);
 
         Path gameDir = AppPaths.gameDir();
-        // Ensure the modpack's required resource pack is in the active list of
-        // options.txt — without this, a player who already had options.txt
-        // (firstInstallOnly path) sees the pack downloaded into resourcepacks/
-        // but inactive in their pack stack.
-        OptionsTxtMigration.ensureResourcePackEnabled(gameDir, "NYLERP-PACK.zip");
-        // One-shot keybind defaults for existing players (Tom's terminal + PointBlank
-        // unbound, perspective Y→F5). New players get these from the shipped options.txt.
-        OptionsTxtMigration.applyKeybindDefaultsOnce(gameDir);
-        // Pokényle : Complementary Reimagined choisi dans Iris + profil allégé, UNE SEULE FOIS
-        // par instance (marqueur .nyle_shaders_v1) — le choix du joueur (touche K) tient ensuite.
-        fr.nylerp.launcher.update.ShaderDefaults.applyIrisDefaultsOnce(
-                gameDir, fr.nylerp.launcher.config.ModeDeJeu.courant());
+        fr.nylerp.launcher.config.Settings reglages = fr.nylerp.launcher.config.Settings.get();
 
-        Path mcRoot  = AppPaths.rootDir().resolve("minecraft");
+        Path mcRoot  = AppPaths.minecraftDir();
         Path clientJar = mcRoot.resolve("versions").resolve(Constants.MC_VERSION)
                 .resolve(Constants.MC_VERSION + ".jar");
         Path assetsDir = mcRoot.resolve("assets");
 
+        // Classpath = libs vanilla + NeoForge + client jar. Les libs chargées par le module path de
+        // NeoForge (via le -p des jvmArgs, voir plus bas) y figurent en double ; la JVM moderne le
+        // tolère (la lib n'est chargée qu'une fois par le module path).
         List<Path> cp = new ArrayList<>();
-        cp.addAll(fabric.extraClasspath());
+        cp.addAll(neoforge.classpath());
         cp.addAll(MojangInstaller.classpath(vanilla));
         cp.add(clientJar);
 
@@ -109,16 +105,15 @@ public final class MinecraftLauncher {
         // ── G1 GC : voir gcFlags() et les constantes GC_* plus bas ──────
         cmd.addAll(gcFlags());
 
-        // ── Résolveur du nom de la machine (macOS) : voir ResolveurLocalJar — 5 s gagnées avant la 1re ligne de Fabric ──
+        // ── Résolveur du nom de la machine (macOS) : voir ResolveurLocalJar — 5 s gagnées au démarrage ──
         if (System.getProperty("os.name").toLowerCase().contains("mac")) {
             Path resolveur = ResolveurLocalJar.preparer(AppPaths.rootDir().resolve("runtime"));
             if (resolveur != null) cmd.add("-Xbootclasspath/a:" + resolveur);
         }
 
         // ── AWT / Java2D mitigation (keep — independent of GC choice) ──
-        // MenuCanvas (used by Nyle menus) uses BufferedImage + Graphics2D
-        // which lazily initialises Windows AWT (sun.awt.windows.WToolkit).
-        // Disabling DDraw/D3D/OpenGL Java2D pipelines reduces AWT footprint.
+        // Some mods draw menus with BufferedImage + Graphics2D, which lazily initialises
+        // Windows AWT. Disabling DDraw/D3D/OpenGL Java2D pipelines reduces AWT footprint.
         cmd.add("-Dsun.java2d.noddraw=true");
         cmd.add("-Dsun.java2d.d3d=false");
         cmd.add("-Dsun.java2d.opengl=false");
@@ -126,15 +121,27 @@ public final class MinecraftLauncher {
         cmd.add("-Dsun.awt.disablegrab=true");
 
         cmd.add("-Djava.library.path=" + mcRoot.resolve("natives"));
-        cmd.add("-Dminecraft.launcher.brand=nylelauncher");
+        cmd.add("-Dminecraft.launcher.brand=nerdlauncher");
         cmd.add("-Dminecraft.launcher.version=" + readAppVersion());
-        // Activité Discord : le mod client nylepresence suit le réglage du launcher (« off » le fait taire aussi).
-        cmd.add("-Dnylelauncher.discord=" + (fr.nylerp.launcher.config.Settings.get().activiteDiscord ? "on" : "off"));
+
+        // ── Arguments JVM de NeoForge (module path, --add-opens, --add-exports, propriétés
+        //    système). Le placeholder ${library_directory} est déjà remplacé par
+        //    NeoForgeInstaller.substituer() avant d'arriver ici. Ces arguments doivent précéder le
+        //    -cp et le main class, puisqu'ils configurent le module system.
+        cmd.addAll(neoforge.jvmArgs());
+
+        // Arguments JVM ajoutés par le joueur (Paramètres → Jeu). Placés après ceux du launcher :
+        // en cas de doublon (-Xmx…), la JVM garde le dernier, donc celui du joueur.
+        cmd.addAll(argumentsSupplementaires(reglages.jvmArgsSupplementaires));
+
         cmd.add("-cp");
         cmd.add(cpStr);
-        cmd.add(fabric.mainClass());
+        cmd.add(neoforge.mainClass());
 
-        // Minecraft game arguments
+        // Arguments de jeu : ceux imposés par NeoForge (--launchTarget forgeclient, --fml.*)
+        // puis les arguments classiques Mojang (compte, dossier, assets). NeoForge ne consomme
+        // que ses propres args ; les autres passent à Minecraft.
+        cmd.addAll(neoforge.gameArgs());
         cmd.add("--username");   cmd.add(account.username());
         cmd.add("--version");    cmd.add(Constants.MC_VERSION);
         cmd.add("--gameDir");    cmd.add(gameDir.toString());
@@ -144,6 +151,12 @@ public final class MinecraftLauncher {
         cmd.add("--accessToken");cmd.add(account.accessToken() != null ? account.accessToken() : "0");
         cmd.add("--userType");   cmd.add(account.isOffline() ? "legacy" : "msa");
         cmd.add("--versionType");cmd.add("release");
+
+        if (reglages.jeuLargeur > 0 && reglages.jeuHauteur > 0) {
+            cmd.add("--width");  cmd.add(String.valueOf(reglages.jeuLargeur));
+            cmd.add("--height"); cmd.add(String.valueOf(reglages.jeuHauteur));
+        }
+        if (reglages.jeuPleinEcran) cmd.add("--fullscreen");
 
         if (joinServer) {
             cmd.add("--quickPlayMultiplayer");
@@ -204,21 +217,29 @@ public final class MinecraftLauncher {
     }
 
     private static Path pickMinecraftLogFile() {
-        String os = System.getProperty("os.name").toLowerCase();
-        String home = System.getProperty("user.home");
-        Path base;
-        if (os.contains("mac")) {
-            base = Path.of(home, "Library", "Logs", "NyleLauncher");
-        } else if (os.contains("win")) {
-            String la = System.getenv("LOCALAPPDATA");
-            base = (la != null ? Path.of(la) : Path.of(home, "AppData", "Local"))
-                    .resolve("NyleLauncher").resolve("Logs");
-        } else {
-            String xdg = System.getenv("XDG_STATE_HOME");
-            base = (xdg != null ? Path.of(xdg) : Path.of(home, ".local", "state"))
-                    .resolve("nylelauncher");
+        return AppPaths.logsDir().resolve("minecraft.log");
+    }
+
+    /** Découpe les arguments JVM saisis par le joueur (espaces, guillemets simples ou doubles). */
+    static List<String> argumentsSupplementaires(String brut) {
+        List<String> out = new ArrayList<>();
+        if (brut == null || brut.isBlank()) return out;
+        StringBuilder cur = new StringBuilder();
+        char quote = 0;
+        boolean dansMot = false;
+        for (char c : brut.trim().toCharArray()) {
+            if (quote != 0) {
+                if (c == quote) quote = 0; else cur.append(c);
+            } else if (c == '"' || c == '\'') {
+                quote = c; dansMot = true;
+            } else if (Character.isWhitespace(c)) {
+                if (dansMot) { out.add(cur.toString()); cur.setLength(0); dansMot = false; }
+            } else {
+                cur.append(c); dansMot = true;
+            }
         }
-        return base.resolve("minecraft.log");
+        if (dansMot) out.add(cur.toString());
+        return out;
     }
 
     // ── Mémoire ─────────────────────────────────────────────────────────────────────────────

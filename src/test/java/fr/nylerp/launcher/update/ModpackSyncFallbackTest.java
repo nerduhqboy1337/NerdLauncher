@@ -41,8 +41,10 @@ class ModpackSyncFallbackTest {
     @BeforeEach
     void setup() throws Exception {
         realHome = System.getProperty("user.home");
-        tempHome = Files.createTempDirectory("nyle-launcher-test-home");
+        tempHome = Files.createTempDirectory("nerd-launcher-test-home");
         System.setProperty("user.home", tempHome.toString());
+        // Sous Windows AppPaths lit %APPDATA%, pas user.home : on force la racine des données.
+        System.setProperty(AppPaths.PROP_RACINE, tempHome.toString());
         try (ServerSocket s = new ServerSocket(0)) {
             deadPort = s.getLocalPort();
         }
@@ -52,6 +54,7 @@ class ModpackSyncFallbackTest {
     @AfterEach
     void teardown() {
         System.setProperty("user.home", realHome);
+        System.clearProperty(AppPaths.PROP_RACINE);
         // null = comportement de production : l'URL est redemandée à chaque appel, puisqu'elle
         // dépend du mode de jeu choisi (voir ModpackUpdater.manifestBaseUrl).
         ModpackUpdater.manifestBaseUrl = null;

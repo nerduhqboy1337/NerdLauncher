@@ -1,11 +1,11 @@
 plugins {
     id 'application'
     id 'org.openjfx.javafxplugin' version '0.1.0'
-    id 'com.github.johnrengelman.shadow' version '8.1.1'
+    id 'com.gradleup.shadow' version '8.3.5'
 }
 
-group = 'fr.nylerp'
-version = '1.0.0'
+group = 'fr.nerdnations'
+version = '1.0.0-nerd'
 
 java {
     toolchain {
@@ -44,9 +44,6 @@ dependencies {
 test {
     useJUnitPlatform()
     testLogging { events 'passed', 'failed', 'skipped' }
-    // Activité Discord : un essai qui passerait par les chemins du système viserait ce canal inexistant,
-    // jamais le Discord de la machine qui construit (voir discord.CheminsIpc).
-    environment 'NYLE_DISCORD_IPC', layout.buildDirectory.file('essais-discord/aucun-discord-ipc').get().asFile.absolutePath
 }
 
 javafx {
@@ -63,10 +60,10 @@ application {
 //   ./gradlew shadowJar               → build PROD
 //   ./gradlew shadowJar -Pchannel=dev → build DEV (serveur de build + pack-dev + thème terminal)
 processResources {
-    def nyleChannel = (project.findProperty('channel') ?: 'prod').toString()
-    inputs.property('nyleChannel', nyleChannel)
+    def canal = (project.findProperty('channel') ?: 'prod').toString()
+    inputs.property('canal', canal)
     filesMatching('channel.txt') {
-        expand(channel: nyleChannel)
+        expand(channel: canal)
     }
     // Refonte 2026-10 (L3) : icônes d'installeur jamais lues par le payload. Elles restent dans
     // src/main/resources/images/ parce que bootstrap.yml et dev-launcher.yml les y prennent pour
@@ -75,11 +72,22 @@ processResources {
 }
 
 shadowJar {
-    archiveBaseName = 'nylelauncher'
+    archiveBaseName = 'nerdlauncher'
     archiveClassifier = ''
     archiveVersion = project.version
     mergeServiceFiles()
     manifest {
         attributes 'Main-Class': 'fr.nylerp.launcher.Main'
     }
+}
+
+// Régénère les icônes d'installeur (app_icon.png / .ico / .icns) à partir de la marque dessinée en
+// code (ui.nerd.Marque) :   ./gradlew icones
+tasks.register('icones', JavaExec) {
+    group = 'nerd'
+    description = "Génère src/main/resources/images/app_icon.{png,ico,icns}"
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'fr.nylerp.launcher.ui.nerd.Marque'
+    args = [file('src/main/resources/images').absolutePath]
+    jvmArgs = ['-Djava.awt.headless=true']
 }

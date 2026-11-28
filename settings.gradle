@@ -1,2 +1,9 @@
-rootProject.name = 'nylelauncher'
+plugins {
+    // Résout automatiquement un JDK 21 depuis foojay si la machine n'en a pas (sinon utilise
+    // celui déjà installé). Évite l'erreur « Cannot find a Java installation […] matching 21 »
+    // quand seul JDK 25 est présent (Gradle 9 ne retombe plus sur la JVM courante).
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'nerdlauncher'
 include 'bootstrap'

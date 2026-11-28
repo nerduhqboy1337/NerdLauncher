@@ -1,30 +1,22 @@
-# pack/ — local modpack source
+# pack/ — le modpack Nerds Nations
 
-This folder mirrors what will land under the game directory on the user's machine.
-Everything here gets published as a **GitHub Release asset** + indexed in `manifest.json`.
-
-## Expected layout
+Ce dossier reproduit le dossier du jeu des joueurs. Son contenu n'est pas versionné (voir
+`.gitignore`) : il est publié par `scripts/upload-pack.py`.
 
 ```
 pack/
-├── mods/
-│   ├── nylecontent-1.3.3.jar
-│   ├── nyleessentials-1.1.8.jar
-│   ├── geckolib-fabric-1.21.1-4.8.4.jar
-│   └── ...
-├── config/
-│   └── ...          # config files to ship pre-configured
-├── resourcepacks/
-│   └── ...          # optional
-└── shaderpacks/
-    └── ...          # optional
+├── mods/            # jars NeoForge 1.21.1
+├── config/          # configs livrées préréglées
+├── defaultconfigs/
+├── kubejs/          # si le pack en utilise
+├── resourcepacks/   # un .zip par pack
+├── shaderpacks/     # un .zip par pack
+├── options.txt      # posé à la première installation seulement
+└── servers.dat      # idem
 ```
 
-## Workflow
+Remplir automatiquement depuis l'instance CurseForge : `python scripts/sync-instance.py`.
+Publier : `python scripts/generate-manifest.py` puis `python scripts/upload-pack.py`.
 
-1. Drop/remove files under `pack/`.
-2. Run `python3 scripts/generate-manifest.py` — it writes `manifest.json` at the repo root with SHA-256 + size + download URLs.
-3. Commit and tag `git tag pack-v<DATE>` (or let the GitHub Action `publish-modpack` do the release upload automatically).
-4. Users get the update on next launch — existing files are verified via SHA-256 and only deltas are re-downloaded.
-
-**Anything present on the player's side that is not in the manifest gets deleted** (under `mods/`, `config/`, `resourcepacks/`, `shaderpacks/`) — so removing a file here = removing it on all players at the next start.
+Retirer un jar de `mods/` le retire chez tous les joueurs à leur prochain clic sur Jouer. Les
+autres fichiers (configs…) retirés du pack restent chez les joueurs.

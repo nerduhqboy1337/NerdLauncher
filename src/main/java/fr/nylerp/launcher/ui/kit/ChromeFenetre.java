@@ -55,7 +55,6 @@ public final class ChromeFenetre {
 
     private ChromeFenetre(Stage stage, Parent contenu, double largeur, double hauteur) {
         this.stage = stage;
-        Polices.charger();
         surFermer = stage::hide;
         surReduire = () -> stage.setIconified(true);
 
@@ -69,6 +68,8 @@ public final class ChromeFenetre {
         clip.setArcHeight(2 * rayon);
         carte.setClip(clip);
         carte.getStyleClass().add("kit-fenetre");
+        carte.setBorder(new javafx.scene.layout.Border(new javafx.scene.layout.BorderStroke(Color.rgb(255, 215, 0, 0.16),
+                javafx.scene.layout.BorderStrokeStyle.SOLID, new CornerRadii(rayon), new javafx.scene.layout.BorderWidths(1))));
 
         // barre du haut : [contenu ajouté par la coquille] [poignée extensible] [réduire] [fermer]
         double hb = hauteurBarre();
@@ -94,19 +95,22 @@ public final class ChromeFenetre {
 
         StackPane racine = new StackPane(carte);
         racine.setPadding(new Insets(MARGE));
-        racine.setBackground(Background.EMPTY);
+        // Style en ligne et non setBackground : à l'affichage, la feuille Modena repeint la racine
+        // (.root { -fx-background-color: -fx-background }), dérivé du -fx-base sombre de nerd.css.
+        // La marge de l'ombre devenait alors un cadre gris opaque autour de la fenêtre.
+        racine.setStyle("-fx-background-color: transparent;");
         // l'ombre est portée par un fond de même forme posé sous la carte (la carte est détourée : son effet serait coupé)
         Region ombre = new Region();
         ombre.setPrefSize(largeur, hauteur);
         ombre.setMaxSize(largeur, hauteur);
         ombre.setBackground(new Background(new BackgroundFill(Jetons.CIEL, new CornerRadii(rayon), Insets.EMPTY)));
-        DropShadow portee = new DropShadow(BlurType.GAUSSIAN, Color.rgb(20, 40, 90, 0.30), 26, 0, 0, 7);
+        DropShadow portee = new DropShadow(BlurType.GAUSSIAN, Color.rgb(0, 0, 0, 0.55), 26, 0, 0, 7);
         ombre.setEffect(portee);
         ombre.setMouseTransparent(true);
         racine.getChildren().add(0, ombre);
 
         Scene scene = new Scene(racine, largeur + 2 * MARGE, hauteur + 2 * MARGE, Color.TRANSPARENT);
-        var css = ChromeFenetre.class.getResource("/css/kit.css");
+        var css = ChromeFenetre.class.getResource("/css/nerd.css");
         if (css != null) scene.getStylesheets().add(css.toExternalForm());
         scene.setCursor(Curseurs.fleche());
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.W, KeyCombination.SHORTCUT_DOWN), () -> surFermer.run());

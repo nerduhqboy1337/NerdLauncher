@@ -19,7 +19,7 @@ import java.util.function.Consumer;
 
 /**
  * Le launcher en arrière-plan : icône de barre système, démarrage automatique à l'ouverture de
- * session, instance unique, annonces.
+ * session, instance unique.
  *
  * <h2>Cycle de vie</h2>
  * <ol>
@@ -37,7 +37,7 @@ import java.util.function.Consumer;
  * <h2>Points d'accroche pour l'interface</h2>
  * {@link #surMasquage(Runnable)} et {@link #surAffichage(Runnable)} : couper puis reprendre vidéos
  * et musique ; {@link #surNavigation(Consumer)} : ouvrir la bonne page quand une annonce vise une
- * cible ; {@link #notifier(String, String, String)} : afficher une annonce ;
+ * cible ; {@link #notifier(String, String)} : afficher une notification ;
  * {@link #fermerApresLancement()} : ce que fait le launcher quand le jeu démarre ;
  * {@link #appliquerReglages()} : après un changement dans les réglages.
  *
@@ -106,9 +106,8 @@ public final class Fond {
         boolean barreVoulue = reglages.fondActif || lanceEnFond;
         if (barreVoulue) barre = Barre.installer(() -> afficher(null), Fond::quitter, Fond::sansBarre);
         appliquerFermeture();
-        // Le démarrage automatique n'est posé qu'une fois l'écran « Nouveau launcher » validé (il l'explique
-        // et permet de le couper) : jamais à l'insu d'un joueur qui vient de recevoir la mise à jour.
-        DemarrageAuto.synchroniser(reglages.demarrageAuto && reglages.accueilVu);
+        // Démarrage automatique : désactivé par défaut, activable dans Paramètres → Launcher.
+        DemarrageAuto.synchroniser(reglages.demarrageAuto);
         if (Systeme.mac()) demarrerVeilleMac();
 
         String enAttente = ouvertureEnAttente;
@@ -186,7 +185,7 @@ public final class Fond {
 
     /**
      * À appeler quand le jeu vient de démarrer et que le réglage « fermer au lancement » est actif :
-     * avec l'icône de barre, on range la fenêtre (le launcher reste là pour les annonces) ; sans
+     * avec l'icône de barre, on range la fenêtre (le launcher reste accessible) ; sans
      * elle, on quitte comme avant.
      */
     public static void fermerApresLancement() {
@@ -194,20 +193,11 @@ public final class Fond {
         else quitter();
     }
 
-    // ── Annonces ─────────────────────────────────────────────────────────────
+    // ── Notifications ────────────────────────────────────────────────────────
 
-    /**
-     * Affiche une annonce dans le coin de l'écran, fenêtre ouverte ou non. Sans effet si le joueur a
-     * coupé les notifications. Un clic ouvre le launcher sur {@code cible} (peut être {@code null}).
-     * Appelable depuis n'importe quel fil.
-     */
-    public static void notifier(String titre, String texte, String cible) {
-        if (!Settings.get().notifications) return;
-        // Une annonce qui pointe vers un lien ouvre le navigateur sans sortir la fenêtre du launcher.
-        Runnable clic = fr.nylerp.launcher.annonces.Annonces.estUrl(cible)
-                ? () -> fr.nylerp.launcher.annonces.Annonces.ouvrirUrl(cible)
-                : () -> afficher(cible);
-        surFx(() -> Toast.afficher(titre, texte, clic));
+    /** Affiche une carte de notification dans le coin de l'écran ; un clic ouvre le launcher. */
+    public static void notifier(String titre, String texte) {
+        surFx(() -> Toast.afficher(titre, texte, () -> afficher(null)));
     }
 
     // ── Réglages ─────────────────────────────────────────────────────────────
@@ -215,7 +205,7 @@ public final class Fond {
     /** Applique {@code demarrageAuto}, {@code fondActif} et l'icône après un changement de réglage. */
     public static void appliquerReglages() {
         Settings r = Settings.get();
-        DemarrageAuto.synchroniser(r.demarrageAuto && r.accueilVu);
+        DemarrageAuto.synchroniser(r.demarrageAuto);
         surFx(() -> {
             if (r.fondActif && barre == null && stage != null) {
                 barre = Barre.installer(() -> afficher(null), Fond::quitter, Fond::sansBarre);

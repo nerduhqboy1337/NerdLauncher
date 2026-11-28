@@ -50,7 +50,7 @@ public abstract class DemarrageAuto {
         if (Systeme.mac()) return new DemarrageAutoMac(Paths.get(home), identifiant());
         String xdg = System.getenv("XDG_CONFIG_HOME");
         Path config = (xdg != null && !xdg.isBlank()) ? Paths.get(xdg) : Paths.get(home, ".config");
-        return new DemarrageAutoLinux(config, Constants.DEV ? "nylelauncher-dev" : "nylelauncher",
+        return new DemarrageAutoLinux(config, Constants.DEV ? "nerdlauncher-dev" : "nerdlauncher",
                 Constants.APP_NAME);
     }
 

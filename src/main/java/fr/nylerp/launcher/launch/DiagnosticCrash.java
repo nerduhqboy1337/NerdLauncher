@@ -56,7 +56,7 @@ public final class DiagnosticCrash {
                     "the process cannot access the file", "used by another process",
                     "processus ne peut pas accéder"),
                     "Un fichier du jeu est bloqué — antivirus, ou une partie déjà ouverte. "
-                    + "Ferme toutes les fenêtres de Minecraft, autorise le dossier NyleLauncher "
+                    + "Ferme toutes les fenêtres de Minecraft, autorise le dossier Nerd Launcher "
                     + "dans ton antivirus, puis relance."),
             new Panne(List.of("mixin apply failed", "incompatible mod set", "mod resolution",
                     "requires version", "duplicate mod", "modresolutionexception"),

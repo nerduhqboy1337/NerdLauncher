@@ -1,18 +1,13 @@
 #!/usr/bin/env python3
-"""Vérifie que CHAQUE URL du manifest publié répond HTTP 200 — sans token,
-exactement comme le launcher d'un joueur.
+"""Vérifie que CHAQUE URL du manifeste publié répond HTTP 200, sans jeton, exactement comme le
+launcher d'un joueur. Un envoi interrompu peut laisser une release incomplète : les joueurs
+voient alors « Mise à jour échouée » ou se font refuser par le serveur (mods manquants).
 
-Né de l'incident du 2026-07-09 : un run upload-pack.py interrompu (500/401)
-avait laissé la release pack-emotes avec 751 assets alors que le manifest en
-référençait 926 → 175 fichiers en 404 → « Mise à jour échouée » pour tout
-nouveau joueur / réinstallation, puis « Network Protocol Error » en jeu (mods
-périmés via « Lancer quand même »). La vérification manuelle ne couvrait que
-les jars de mods, pas les subtree releases (pack-emotes).
+À lancer après chaque publication, ou au moindre doute :
 
-À lancer APRÈS tout upload-pack.py, réparation manuelle d'assets, ou doute :
-
-    python3 scripts/verify-pack.py            # sweep complet
-    python3 scripts/verify-pack.py --sha      # + télécharge tout et vérifie les SHA-256 (long)
+    python scripts/verify-pack.py              # toutes les URL
+    python scripts/verify-pack.py --sha        # + télécharge tout et vérifie les SHA-256 (long)
+    python scripts/verify-pack.py --manifest-url https://exemple.fr/pack/manifest.json
 
 Sort avec le code 1 si au moins une URL est cassée.
 """
@@ -20,20 +15,23 @@ import argparse
 import concurrent.futures
 import hashlib
 import json
+import pathlib
 import sys
 import time
 import urllib.error
 import urllib.request
 
-MANIFEST_URL = ("https://github.com/NYL3E/NyleLauncher/releases/download/"
-                "pack-latest/manifest.json?t=%d" % time.time())
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import _nerdpack as pk  # noqa: E402
+
+AGENT = "NerdLauncher-verify-pack"
 
 
 def fetch(url, full=False):
     """GET sans authentification (= vue joueur). 3 tentatives sur erreur réseau."""
     for attempt in range(3):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "nyle-verify-pack"})
+            req = urllib.request.Request(url, headers={"User-Agent": AGENT})
             with urllib.request.urlopen(req, timeout=60) as r:
                 return r.status, (r.read() if full else r.read(32))
         except urllib.error.HTTPError as e:
@@ -48,14 +46,25 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sha", action="store_true",
                     help="Télécharger chaque fichier en entier et vérifier son SHA-256")
+    ap.add_argument("--manifest-url", default=None,
+                    help="manifeste à vérifier (défaut : release pack-latest de PACK_REPO)")
     args = ap.parse_args()
+    if args.manifest_url:
+        manifest_url = args.manifest_url
+    else:
+        depot = pk.depot_par_defaut()
+        if pk.depot_non_configure(depot):
+            sys.exit("ERREUR : renseigne PACK_REPO dans Constants.java ou passe --manifest-url.")
+        manifest_url = f"https://github.com/{depot}/releases/download/{pk.TAG}/manifest.json"
+    # paramètre anti-cache, comme le launcher
+    manifest_url += ("&" if "?" in manifest_url else "?") + "t=%d" % time.time()
 
-    st, _ = fetch(MANIFEST_URL)
+    st, _ = fetch(manifest_url)
     if st != 200:
         print(f"FATAL: manifest.json lui-même en HTTP {st}", file=sys.stderr)
         sys.exit(1)
     with urllib.request.urlopen(
-            urllib.request.Request(MANIFEST_URL, headers={"User-Agent": "nyle-verify-pack"}),
+            urllib.request.Request(manifest_url, headers={"User-Agent": AGENT}),
             timeout=60) as r:
         manifest = json.loads(r.read().decode())
     files = manifest["files"]

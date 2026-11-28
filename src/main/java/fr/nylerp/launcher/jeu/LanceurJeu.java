@@ -3,13 +3,10 @@ package fr.nylerp.launcher.jeu;
 import fr.nylerp.launcher.auth.Account;
 import fr.nylerp.launcher.config.Settings;
 import fr.nylerp.launcher.launch.MinecraftLauncher;
-import fr.nylerp.launcher.ui.CubeSpinner;
 import fr.nylerp.launcher.ui.Fonts;
 import fr.nylerp.launcher.ui.SyncFailedDialog;
 import fr.nylerp.launcher.update.ModpackUpdater;
-import fr.nylerp.launcher.update.OptionalMods;
 import fr.nylerp.launcher.update.SelfUpdater;
-import fr.nylerp.launcher.update.ServerListSanitizer;
 import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ObjectProperty;
@@ -31,7 +28,7 @@ import java.util.concurrent.CompletableFuture;
  *
  * <p>Les méthodes {@link #startPlay}, {@link #runModpackUpdate}, {@link #performSelfUpdate},
  * {@link #performLauncherUpdateOnPlay}, {@link #refreshPlayButton}, {@link #setPlayBusy},
- * {@link #auChangementDeMode}, {@link #messageLisible} et {@link #readFabricVersionFromManifest}
+ * {@link #auChangementDeMode}, {@link #messageLisible} et {@link #readLoaderVersionFromManifest}
  * sont DÉPLACÉES sans que leur logique change. Seuls écarts, voulus et listés :
  * <ul>
  *   <li>le bouton passé aux méthodes est un {@link Declencheur} (le gros bouton du kit n'est pas un
@@ -56,18 +53,16 @@ public final class LanceurJeu {
     // ── Modèle d'affichage (ex-champs de MainView, mêmes noms pour que les corps restent identiques) ──
     private final Label status = new Label("Prêt à jouer");
     private final ProgressBar progress = new ProgressBar(0);
-    /** Toujours nul : la vue « terminal » du canal DEV n'existe plus dans la nouvelle interface. */
-    private fr.nylerp.launcher.ui.terminal.TerminalProgress termProgress;
     private final Label playLabel = new Label("JOUER");
     private final SVGPath playIcon = new SVGPath();
-    /** Toujours nul : le bouton du kit montre l'attente lui-même (cf. {@link #occupeProperty()}). */
-    private CubeSpinner playSpinner;
     private volatile boolean modpackUpdatePending = false;
     private volatile String launcherUpdateUrl = null;
     private volatile String launcherUpdateTag = null;
 
     private final Declencheur play = new Declencheur();
     private final BooleanProperty occupe = new SimpleBooleanProperty(false);
+    /** Vrai tant que le processus Minecraft lancé par ce launcher tourne. */
+    private final BooleanProperty enJeu = new SimpleBooleanProperty(false);
     private final ObjectProperty<SelfUpdater.Info> miseAJour = new SimpleObjectProperty<>();
 
     public LanceurJeu() {
@@ -104,7 +99,6 @@ public final class LanceurJeu {
 
     /** Le clic sur le gros bouton : exactement l'aiguillage de l'ancien bouton JOUER. */
     public void jouer() {
-        fr.nylerp.launcher.annonces.Annonces.universOuvert(fr.nylerp.launcher.config.ModeDeJeu.courant().id);
         if (launcherUpdateUrl != null) {
             // Same auto-update flow as the small banner button — never open the browser
             performLauncherUpdateOnPlay(play);
@@ -121,10 +115,11 @@ public final class LanceurJeu {
         if (info != null) performSelfUpdate(info.latestTag(), info.releaseUrl(), dl);
     }
 
-    /** À appeler après {@code ModeDeJeu.definir} : repart d'un bouton neutre et réinterroge le pack. */
+    /** Repart d'un bouton neutre et réinterroge le pack (après un changement de source du modpack). */
     public void apresChangementUnivers() { auChangementDeMode(); }
 
     public ReadOnlyBooleanProperty occupeProperty() { return occupe; }
+    public ReadOnlyBooleanProperty enJeuProperty() { return enJeu; }
     public ReadOnlyBooleanProperty desactiveProperty() { return play.disableProperty(); }
     public ReadOnlyObjectProperty<SelfUpdater.Info> miseAJourProperty() { return miseAJour; }
     /** Ligne d'état (lecture seule pour l'interface : à lier, jamais à écrire). */
@@ -184,20 +179,6 @@ public final class LanceurJeu {
      *  {@code METTRE À JOUR} just disabled the button with no motion. */
     private void setPlayBusy(boolean busy) {
         occupe.set(busy);            // refonte 2026-10 : l'interface (bouton, segment) s'y abonne
-        fr.nylerp.launcher.discord.ActiviteDiscord.occupe(busy);   // « Mise à jour du jeu… », fin du jeu
-        // Canal DEV : la barre terminal n'anime son curseur d'attente QUE pendant un travail réel.
-        // Au repos elle reste strictement figée — pas d'animation permanente sur l'écran d'accueil.
-        if (termProgress != null) termProgress.setBusy(busy);
-        if (playSpinner == null || playIcon == null) return;
-        if (busy) {
-            playSpinner.start();
-            playIcon.setVisible(false);
-            playIcon.setManaged(false);
-        } else {
-            playSpinner.stop();
-            playIcon.setVisible(true);
-            playIcon.setManaged(true);
-        }
     }
 
     /**
@@ -255,8 +236,7 @@ public final class LanceurJeu {
     private void auChangementDeMode() {
         modpackUpdatePending = false;
         if (status != null) {
-            status.setText("Mode " + fr.nylerp.launcher.config.ModeDeJeu.courant().titre
-                    + " — vérification du pack…");
+            status.setText("Vérification du pack…");
         }
         refreshPlayButton();
         CompletableFuture.runAsync(() -> {
@@ -273,15 +253,14 @@ public final class LanceurJeu {
 
     private void refreshPlayButton() {
         if (playLabel == null || playIcon == null) return;
-        boolean dev = fr.nylerp.launcher.config.Constants.DEV;
         if (modpackUpdatePending || launcherUpdateUrl != null) {
             playLabel.setText("METTRE À JOUR");
-            playLabel.setFont(dev ? fr.nylerp.launcher.ui.terminal.TerminalTheme.mono(15) : Fonts.bold(15));
+            playLabel.setFont(Fonts.bold(15));
             playIcon.setVisible(false);
             playIcon.setManaged(false);
         } else {
             playLabel.setText("JOUER");
-            playLabel.setFont(dev ? fr.nylerp.launcher.ui.terminal.TerminalTheme.mono(20) : Fonts.bold(22));
+            playLabel.setFont(Fonts.bold(22));
             playIcon.setVisible(true);
             playIcon.setManaged(true);
         }
@@ -304,7 +283,7 @@ public final class LanceurJeu {
         if (cause instanceof java.nio.file.AccessDeniedException
                 || cause instanceof java.nio.file.FileSystemException) {
             return "Fichier bloqué par l'antivirus ou déjà utilisé — relance le launcher. "
-                    + "Si ça persiste, autorise le dossier NyleLauncher dans ton antivirus.";
+                    + "Si ça persiste, autorise le dossier Nerd Launcher dans ton antivirus.";
         }
         if (cause instanceof java.net.UnknownHostException) {
             return "Pas de connexion Internet (DNS injoignable) — vérifie ta connexion.";
@@ -355,9 +334,6 @@ public final class LanceurJeu {
 
         new Thread(() -> {
             try {
-                // Self-heal stale servers.dat before the sync so the absent file
-                // gets re-pulled clean (firstInstallOnly only re-pulls if absent).
-                ServerListSanitizer.sweep();
                 new ModpackUpdater(new ModpackUpdater.Listener() {
                     @Override public void onStatus(String line) {
                         Platform.runLater(() -> status.setText(line));
@@ -391,23 +367,12 @@ public final class LanceurJeu {
         status.setText("Synchronisation du modpack…");
         // Swap the static play arrow for the animated 8-cube ring so the
         // user has a continuous "something is happening" signal — covers
-        // every phase from modpack sync through Fabric install to the MC
+        // every phase from modpack sync through NeoForge install to the MC
         // process being alive. Reset on MC exit + on error below.
         setPlayBusy(true);
 
         new Thread(() -> {
             try {
-                // Self-heal stale servers.dat BEFORE the modpack sync. The clean
-                // server list is shipped firstInstallOnly, so it's only re-pulled
-                // if the local copy is ABSENT — the sanitizer deletes it when it
-                // still carries a deprecated direct-backend entry, letting the
-                // sync below restore the proxy-only list.
-                ServerListSanitizer.sweep();
-                // Migrations one-shot de keybinds (ex: zoom monocle C&B → non assignée).
-                fr.nylerp.launcher.update.KeybindDefaults.applyOnce();
-                // Migration one-shot : retire l'ancien NYLERP-PACK.zip (désormais embarqué en mod).
-                fr.nylerp.launcher.util.LightTextures.cleanupLegacyPack();
-
                 // Session Microsoft rafraîchie EN MÊME TEMPS que la synchronisation (06/11/2026) : les deux attendaient le
                 // réseau l'une après l'autre (synchronisation puis 1,3 à 2,0 s de rafraîchissement, launcher.log). Le
                 // résultat est attendu plus bas, au même endroit et avec les mêmes règles qu'avant.
@@ -467,12 +432,6 @@ public final class LanceurJeu {
                     return;
                 }
 
-                // Reconcile optional mods (Bobby, Litematica) AFTER the
-                // manifest sync but BEFORE launching MC, so the mods/ folder
-                // matches the user's settings before Fabric scans it.
-                Platform.runLater(() -> status.setText("Mods optionnels…"));
-                OptionalMods.applyAll();
-
                 Account account = fr.nylerp.launcher.auth.AccountStore.active();
                 // ── Session TOUJOURS fraîche au lancement (fix « session invalide ») ─────────────
                 // Le refresh silencieux du démarrage ne suffit pas : un launcher laissé ouvert (ou un
@@ -520,11 +479,10 @@ public final class LanceurJeu {
                 // Mémoire « Auto » (selon la RAM du PC) ou valeur du curseur ; le plafond physique
                 // est appliqué par MinecraftLauncher.
                 int ramMb = Settings.get().requestedRamMb(fr.nylerp.launcher.util.SystemRam.totalMb());
-                // Read Fabric version from the cached manifest so the launcher
-                // always installs the loader specified by the modpack publisher,
-                // not a hardcoded one that drifts out of sync.
-                String fabricVer = readFabricVersionFromManifest();
-                Process proc = MinecraftLauncher.launch(account, ramMb, true, fabricVer, new MinecraftLauncher.Listener() {
+                // Version NeoForge lue dans le manifeste en cache : le launcher installe le loader
+                // choisi par l'éditeur du pack, pas une valeur figée qui dériverait.
+                String loaderVer = readLoaderVersionFromManifest();
+                Process proc = MinecraftLauncher.launch(account, ramMb, Settings.get().rejoindreServeur, loaderVer, new MinecraftLauncher.Listener() {
                     @Override public void onStatus(String s) {
                         Platform.runLater(() -> status.setText(s));
                     }
@@ -533,15 +491,13 @@ public final class LanceurJeu {
                     }
                 });
 
-                if (proc != null) fr.nylerp.launcher.discord.ActiviteDiscord.jeuLance();   // « En jeu sur … » et son chrono
                 Platform.runLater(() -> {
                     status.setText("Jeu en cours de lancement…");
                     progress.setProgress(1);
                     playLabel.setText("EN COURS");
                     playLabel.setFont(Fonts.bold(18));
-                    playIcon.setVisible(false);
-                    playIcon.setManaged(false);
                     play.setDisable(true);
+                    enJeu.set(true);
                 });
 
                 // Watch the MC process and reset UI when it exits
@@ -552,6 +508,7 @@ public final class LanceurJeu {
                             status.setText("Prêt à jouer");
                             progress.setProgress(0);
                             play.setDisable(false);
+                            enJeu.set(false);
                             setPlayBusy(false);
                             refreshPlayButton();
                         });
@@ -581,11 +538,11 @@ public final class LanceurJeu {
     }
 
     /**
-     * Reads the cached manifest.json and returns loader.version (Fabric version),
+     * Reads the cached manifest.json and returns loader.version (NeoForge version),
      * or null if the file doesn't exist or the field is missing. The launcher
-     * falls back to a hardcoded default in that case.
+     * falls back to {@code Constants.NEOFORGE_VERSION} in that case.
      */
-    private static String readFabricVersionFromManifest() {
+    private static String readLoaderVersionFromManifest() {
         try {
             java.nio.file.Path f = fr.nylerp.launcher.config.AppPaths.manifestCache();
             if (!java.nio.file.Files.exists(f)) return null;
@@ -594,6 +551,13 @@ public final class LanceurJeu {
                     .parseString(json).getAsJsonObject();
             if (!obj.has("loader")) return null;
             com.google.gson.JsonObject loader = obj.getAsJsonObject("loader");
+            // Une version Fabric/Forge passée à l'installeur NeoForge le ferait échouer : on garde
+            // alors la version NeoForge du launcher.
+            if (loader.has("type") && !"neoforge".equalsIgnoreCase(loader.get("type").getAsString())) {
+                org.slf4j.LoggerFactory.getLogger(LanceurJeu.class).warn("Manifeste en loader {} : ignoré, NeoForge {} utilisé",
+                        loader.get("type").getAsString(), fr.nylerp.launcher.config.Constants.NEOFORGE_VERSION);
+                return null;
+            }
             return loader.has("version") ? loader.get("version").getAsString() : null;
         } catch (Exception e) {
             return null;

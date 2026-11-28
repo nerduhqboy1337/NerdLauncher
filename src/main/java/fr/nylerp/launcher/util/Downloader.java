@@ -80,7 +80,7 @@ public final class Downloader {
                                             HttpResponse.BodyHandler<T> handler) throws IOException {
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
                 .timeout(timeout)
-                .header("User-Agent", "NyleLauncher/0.1.0")
+                .header("User-Agent", "NerdLauncher/1.0")
                 .header("Accept", "*/*")
                 .GET()
                 .build();
@@ -185,7 +185,7 @@ public final class Downloader {
     private static String toStringWithin(String url, int seconds) throws IOException {
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(seconds))
-                .header("User-Agent", "NyleLauncher/0.1.0")
+                .header("User-Agent", "NerdLauncher/1.0")
                 .header("Accept", "*/*")
                 .header("Accept-Encoding", "gzip")   // 310 Ko de JSON se compriment massivement
                 .GET()
@@ -219,7 +219,7 @@ public final class Downloader {
     public static String toStringQuick(String url) throws IOException {
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(12))
-                .header("User-Agent", "NyleLauncher/0.1.0")
+                .header("User-Agent", "NerdLauncher/1.0")
                 .header("Accept", "*/*")
                 .GET()
                 .build();

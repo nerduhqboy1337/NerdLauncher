@@ -137,12 +137,12 @@
       <Custom Action="JpFindRelatedProducts" After="FindRelatedProducts"/>
     </InstallUISequence>
 
-    <!-- NyleRP additions: launch the launcher right after install completes.
+    <!-- Ajout du fork: launch the launcher right after install completes.
          We do NOT touch JpUI at all — extending it via Fragment caused light.exe
          linker errors (LGHT0092 — duplicate UI symbol vs jpackage's bundled
          ui.wixobj). Instead we schedule a deferred CustomAction in
          InstallExecuteSequence after InstallFinalize. The action runs
-         cmd.exe /c start "" "NyleLauncher.exe" with INSTALLDIR as the working
+         cmd.exe /c start "" "NerdLauncher.exe" with INSTALLDIR as the working
          dir, which spawns the launcher as a detached process running under
          the current user.
          - Execute="deferred" + Impersonate="yes" : runs as the user, not SYSTEM.
@@ -152,7 +152,7 @@
     -->
     <CustomAction Id="LaunchAfterInstall"
                   Directory="INSTALLDIR"
-                  ExeCommand='cmd.exe /c start "" "NyleLauncher.exe"'
+                  ExeCommand='cmd.exe /c start "" "NerdLauncher.exe"'
                   Execute="deferred"
                   Impersonate="yes"
                   Return="asyncNoWait" />

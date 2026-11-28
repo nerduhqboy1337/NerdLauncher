@@ -60,24 +60,24 @@ public final class SyncFailedDialog {
             "Impossible de contacter le serveur de mise à jour.\n" +
             "Lancer maintenant utilisera les mods déjà installés, qui peuvent être\n" +
             "PÉRIMÉS (versions différentes de celles du serveur)." + detail);
-        body.setStyle("-fx-text-fill: #b6a8c6; -fx-font-size: 13px;");
+        body.setStyle("-fx-text-fill: #b4b4bc; -fx-font-size: 13px;");
         body.setWrapText(true);
 
         Button retry = new Button("Réessayer");
         retry.setStyle(
-            "-fx-background-color: #ef4444; -fx-text-fill: white; -fx-font-weight: 700; " +
+            "-fx-background-color: #FFD700; -fx-text-fill: #0b0b0d; -fx-font-weight: 700; " +
             "-fx-padding: 12 28 12 28; -fx-background-radius: 6; -fx-font-size: 13px;");
         retry.setOnAction(e -> finish(stage, result, Choice.RETRY));
 
         Button anyway = new Button("Lancer quand même");
         anyway.setStyle(
-            "-fx-background-color: transparent; -fx-text-fill: #b6a8c6; -fx-border-color: #3f2a55; " +
+            "-fx-background-color: transparent; -fx-text-fill: #b4b4bc; -fx-border-color: #2a2a30; " +
             "-fx-border-width: 1; -fx-padding: 12 18 12 18; -fx-background-radius: 6; -fx-border-radius: 6;");
         anyway.setOnAction(e -> finish(stage, result, Choice.LAUNCH_ANYWAY));
 
         Button cancel = new Button("Annuler");
         cancel.setStyle(
-            "-fx-background-color: transparent; -fx-text-fill: #7a6f88; " +
+            "-fx-background-color: transparent; -fx-text-fill: #7c7c86; " +
             "-fx-padding: 12 18 12 18; -fx-background-radius: 6;");
         cancel.setOnAction(e -> finish(stage, result, Choice.CANCEL));
 
@@ -86,12 +86,12 @@ public final class SyncFailedDialog {
 
         VBox root = new VBox(16, title, body, actions);
         root.setPadding(new Insets(28));
-        root.setStyle("-fx-background-color: #1a0e20; -fx-border-color: #3f2a55; -fx-border-width: 1;");
+        root.setStyle("-fx-background-color: #0e0e10; -fx-border-color: #2a2a30; -fx-border-width: 1;");
         root.setPrefWidth(460);
 
         Scene scene = new Scene(root);
         stage.setScene(scene);
-        stage.setTitle("NyleLauncher");
+        stage.setTitle(fr.nylerp.launcher.config.Constants.APP_NAME);
         // UNDECORATED has no close button, but guard any programmatic close → treat as CANCEL.
         stage.setOnCloseRequest(e -> finish(stage, result, Choice.CANCEL));
         stage.show();

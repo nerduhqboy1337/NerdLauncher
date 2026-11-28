@@ -21,7 +21,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * launcher DEV n'allait jamais chercher quoi que ce soit et que chaque itération coûtait une
  * réinstallation à toute l'équipe de test. Rien, dans la chaîne de construction, ne pouvait
  * signaler cette régression — c'est exactement ce trou-là que ce test bouche. Il est branché sur le
- * job {@code garde} de {@code dev-launcher.yml} : casser le chemin de mise à jour casse le build.
+ * CI du dépôt : casser le chemin de mise à jour casse le build. (Les vérifications de l'ancien workflow DEV
+ * ont été retirées avec lui.)
  *
  * <p>Les assertions se répartissent en trois familles :
  * <ol>
@@ -45,7 +46,7 @@ class DevUpdatePathTest {
      * tombe et force à se demander si les socles déjà installés chez les joueurs suivront.
      */
     private static final String MANIFESTE_PROD_HISTORIQUE =
-            "https://nyle-mc-server.pages.dev/launcher/manifest.json";
+            "https://github.com/nerduhqboy1337/NerdLauncher/releases/download/payload-latest/manifest.json";
 
     @Test
     @DisplayName("PROD : le manifeste reste exactement celui des socles déjà installés")
@@ -57,17 +58,17 @@ class DevUpdatePathTest {
     @Test
     @DisplayName("PROD : aucune propriété système ne peut détourner un socle de production")
     void prodNonDetournable() {
-        String avant = System.getProperty("nylerp.devManifestUrl");
+        String avant = System.getProperty("nerd.devManifestUrl");
         try {
-            System.setProperty("nylerp.devManifestUrl", "http://127.0.0.1:9/pirate.json");
+            System.setProperty("nerd.devManifestUrl", "http://127.0.0.1:9/pirate.json");
             assertEquals(MANIFESTE_PROD_HISTORIQUE, Bootstrap.manifestUrlFor("prod"),
                     "la dérivation de manifeste doit rester réservée au canal DEV");
             // ... alors que le canal DEV, lui, DOIT être détournable : c'est ce qui rend le
             // chemin de mise à jour éprouvable en local, sans rien publier.
             assertEquals("http://127.0.0.1:9/pirate.json", Bootstrap.manifestUrlFor("dev"));
         } finally {
-            if (avant == null) System.clearProperty("nylerp.devManifestUrl");
-            else System.setProperty("nylerp.devManifestUrl", avant);
+            if (avant == null) System.clearProperty("nerd.devManifestUrl");
+            else System.setProperty("nerd.devManifestUrl", avant);
         }
     }
 
@@ -77,13 +78,13 @@ class DevUpdatePathTest {
         Path prod = Bootstrap.cacheDirFor("prod");
         assertEquals("payload", prod.getFileName().toString());
 
-        // Le dossier PARENT depend du systeme : « NyleRP » sur macOS et Windows, « .nylerp » sur
-        // Linux (convention des fichiers caches). Figer « NyleRP » faisait passer ce test sur le
+        // Le dossier PARENT depend du systeme : « Nerd Launcher » sur macOS et Windows, « .nerdlauncher » sur
+        // Linux (convention des fichiers caches). Figer le nom faisait passer ce test sur le
         // poste de developpement et echouer la CI, qui tourne sur Ubuntu — le code de production
         // etant correct dans les deux cas. On verifie donc la convention REELLE de chaque systeme
         // plutot qu'une seule d'entre elles.
         String os = System.getProperty("os.name", "").toLowerCase();
-        String parentAttendu = (os.contains("mac") || os.contains("win")) ? "NyleRP" : ".nylerp";
+        String parentAttendu = (os.contains("mac") || os.contains("win")) ? "Nerd Launcher" : ".nerdlauncher";
         assertEquals(parentAttendu, prod.getParent().getFileName().toString(),
                 "dossier de cache de production deplace — les joueurs reperdraient leur charge");
 
@@ -125,48 +126,6 @@ class DevUpdatePathTest {
     }
 
     @Test
-    @DisplayName("DEV : le paquet distribué est le SOCLE, pas la charge empaquetée")
-    void leWorkflowDevEmpaqueteLeSocle() {
-        // On lit le workflow SANS ses lignes de commentaire : l'en-tête du fichier raconte
-        // volontairement l'ancien montage (« --main-class fr.nylerp.launcher.Main ») pour que la
-        // régression soit reconnaissable, et cette prose ne doit pas faire tomber le test.
-        String yml = lireSansCommentaires(".github/workflows/dev-launcher.yml");
-
-        assertTrue(yml.contains("--main-class fr.nylerp.bootstrap.Bootstrap"),
-                "REGRESSION : l'installeur DEV doit empaqueter le socle. Sans lui, le launcher DEV "
-                        + "n'a aucun moyen d'aller chercher une nouvelle version et les testeurs "
-                        + "doivent réinstaller à chaque itération.");
-        assertFalse(yml.contains("--main-class fr.nylerp.launcher.Main"),
-                "REGRESSION : le workflow DEV empaquette de nouveau la charge directement "
-                        + "(--main-class fr.nylerp.launcher.Main). C'est précisément le "
-                        + "court-circuit qui privait le canal DEV de mise à jour.");
-        assertTrue(yml.contains(":bootstrap:shadowJar"),
-                "l'installeur DEV doit être construit à partir du sous-projet bootstrap");
-        assertTrue(yml.contains("-Pchannel=dev"),
-                "le socle DEV doit être construit en canal dev, sinon il lit le manifeste de PROD");
-    }
-
-    @Test
-    @DisplayName("DEV : une charge est bien publiée, sinon le socle n'a rien à télécharger")
-    void leWorkflowDevPublieUneCharge() {
-        String yml = lire(".github/workflows/dev-launcher.yml");
-
-        assertTrue(yml.contains("tag_name: dev-payload"),
-                "REGRESSION : plus aucune charge DEV n'est publiée sur le tag dev-payload — "
-                        + "le socle DEV démarrerait éternellement sur sa charge en cache.");
-        assertTrue(yml.contains("manifest.json"),
-                "la publication de la charge doit inclure son manifest.json");
-        assertTrue(yml.contains("\"main_class\": \"fr.nylerp.launcher.Main\""),
-                "le manifeste DEV doit désigner la classe principale de la charge");
-        assertTrue(yml.contains("sha256"),
-                "le manifeste DEV doit porter un SHA-256, seul critère de retéléchargement du socle");
-        assertTrue(yml.contains("draft: false"),
-                "une release restée en brouillon rend ses actifs introuvables (404)");
-        assertTrue(yml.contains(":bootstrap:test"),
-                "ce test doit rester branché sur le workflow DEV, sinon il ne garde plus rien");
-    }
-
-    @Test
     @DisplayName("PROD : le workflow de production empaquette toujours le socle")
     void leWorkflowProdResteUnSocle() {
         String yml = lire(".github/workflows/bootstrap.yml");
@@ -176,33 +135,6 @@ class DevUpdatePathTest {
     }
 
     // ── Famille 3 : les deux pièges de version ────────────────────────────────────────────────
-
-    @Test
-    @DisplayName("Piège 1 — la version du socle DEV vient d'une seule source, jamais d'un littéral figé")
-    void versionDuSocleDevNonDerivante() {
-        String yml = lire(".github/workflows/dev-launcher.yml");
-        assertTrue(yml.contains("-PbootstrapVersion=\"${DEV_BOOTSTRAP_VERSION}\""),
-                "sans -PbootstrapVersion, le socle DEV embarque le littéral de bootstrap/build.gradle "
-                        + "et dérive en silence — c'est l'incident de juillet.");
-        assertTrue(yml.contains("--app-version \"$APP_VER\""),
-                "jpackage doit recevoir la version dérivée de la MÊME variable");
-    }
-
-    @Test
-    @DisplayName("Piège 2 — la version du socle DEV ne doit pas déclencher l'écran « Launcher obsolète »")
-    void socleDevAuDessusDuMinimumExige() {
-        String minimum = extraire(
-                lire("src/main/java/fr/nylerp/launcher/update/BrokenBootstrapDialog.java"),
-                "MIN_REQUIRED_BOOTSTRAP\\s*=\\s*\"([^\"]+)\"");
-        String devVersion = extraire(
-                lire(".github/workflows/dev-launcher.yml"),
-                "DEV_BOOTSTRAP_VERSION:\\s*\"([^\"]+)\"");
-
-        assertTrue(comparer(devVersion, minimum) >= 0,
-                "le socle DEV (" + devVersion + ") est sous le minimum exigé par la charge ("
-                        + minimum + ") : tous les testeurs DEV verraient l'écran bloquant "
-                        + "« Launcher obsolète », qui les envoie télécharger le launcher de PRODUCTION.");
-    }
 
     @Test
     @DisplayName("Piège 3 — une charge inchangée ne doit PAS être retéléchargée en boucle")

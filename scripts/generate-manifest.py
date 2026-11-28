@@ -1,204 +1,139 @@
 #!/usr/bin/env python3
 """
-Generate manifest.json from the files under pack/.
+Génère manifest.json à partir du dossier pack/ (Nerd Launcher, NeoForge).
 
-The manifest describes every file the launcher must ensure is present on the
-player's side, with its SHA-256 and download URL.
+Le manifeste liste chaque fichier que le launcher pose dans le dossier du jeu du joueur, avec sa
+taille, son SHA-256 et son URL. Au clic sur Jouer, le launcher retélécharge seulement ce qui
+manque ou a changé, et retire les mods qu'il avait posés et qui ne sont plus dans la liste.
 
-Usage:
-    python3 scripts/generate-manifest.py [--release TAG]
+Deux façons d'héberger le pack :
 
-The --release argument sets the GitHub Release tag from which files will be
-served (default: pack-latest). The URL template is:
-    https://github.com/NYL3E/NyleLauncher/releases/download/<TAG>/<flatname>
+  1. Release GitHub (défaut) : les fichiers vont dans la release `pack-latest` du dépôt
+     (PACK_REPO de Constants.java, ou --repo). Publier ensuite avec scripts/upload-pack.py.
+         python scripts/generate-manifest.py
+         python scripts/upload-pack.py
 
-Since GitHub Releases flattens filenames (no subdirs in asset names), the
-script encodes subdirectory paths into the asset name by replacing '/' with
-'__'. The launcher reverses this mapping.
+  2. Ton propre serveur web : --base-url donne l'adresse où le CONTENU de pack/ sera servi tel
+     quel (mêmes sous-dossiers). Copie ensuite pack/ et manifest.json à cette adresse, et mets
+     <base-url>/manifest.json dans le launcher (Paramètres › Modpack › Source du manifeste).
+         python scripts/generate-manifest.py --base-url https://exemple.fr/pack/
+
+Le pack doit être un pack NeoForge : un jar de mods/ qui n'est QUE Fabric fait échouer la
+génération (--forcer pour passer outre).
 """
-
 import argparse
 import datetime as _dt
-import hashlib
 import json
 import pathlib
-import re
 import sys
+import urllib.parse
+import zipfile
 
-ROOT   = pathlib.Path(__file__).resolve().parents[1]
-PACK   = ROOT / "pack"           # défaut ; surchargeable par --pack
-OUT    = ROOT / "manifest.json"   # défaut ; surchargeable par --out
-
-DEFAULT_REPO = "NYL3E/NyleLauncher"
-
-# GitHub hard-caps a release at 1000 assets (HTTP 422 "file_count limited to
-# 1000 assets per release" — verified empirically 2026-07-03). The pack
-# outgrew that cap when the 926-file emote pack landed, so large
-# self-contained subtrees are routed to their OWN release tag. The launcher
-# follows the per-file `url` in the manifest, so it needs no change — but
-# upload-pack.py must publish each tag (it shares this mapping).
-SUBTREE_RELEASES = {
-    "emotes/": "pack-emotes",
-}
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import _nerdpack as pk  # noqa: E402
 
 
-def release_tag_for(rel_str: str, default_tag: str) -> str:
-    for prefix, tag in SUBTREE_RELEASES.items():
-        if rel_str.startswith(prefix):
-            return tag
-    return default_tag
-
-
-def sha256(path: pathlib.Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1024 * 64), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def flat_asset_name(rel: pathlib.Path) -> str:
-    return str(rel).replace("/", "__").replace("\\", "__")
-
-
-def gh_safe_asset_name(name: str) -> str:
-    """Mirror GitHub Releases asset-name sanitization. GH replaces anything
-    outside [A-Za-z0-9._-] (notably '+') with '.' on upload, and rejects
-    consecutive dots / trailing dots with 422. Collapse runs and trim."""
-    safe = re.sub(r"[^A-Za-z0-9._\-]+", ".", name)
-    safe = re.sub(r"\.{2,}", ".", safe)
-    return safe.strip(".")
+def jars_fabric_seulement(pack: pathlib.Path):
+    """Jars de mods/ qui déclarent un mod Fabric/Quilt mais aucun mod NeoForge/Forge."""
+    suspects = []
+    mods = pack / "mods"
+    if not mods.is_dir():
+        return suspects
+    for jar in sorted(mods.glob("*.jar")):
+        try:
+            with zipfile.ZipFile(jar) as z:
+                noms = set(z.namelist())
+        except (zipfile.BadZipFile, OSError):
+            suspects.append((jar.name, "jar illisible"))
+            continue
+        neo = "META-INF/neoforge.mods.toml" in noms or "META-INF/mods.toml" in noms
+        fabric = "fabric.mod.json" in noms or "quilt.mod.json" in noms
+        if fabric and not neo:
+            suspects.append((jar.name, "mod Fabric"))
+    return suspects
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--release", default="pack-latest", help="GitHub Release tag")
-    ap.add_argument("--repo", default=DEFAULT_REPO, help="GitHub repo (owner/name)")
-    ap.add_argument("--mc", default="1.21.1")
-    ap.add_argument("--loader-type", default="fabric")
-    ap.add_argument("--loader-version", default="0.18.4")
-    # --pack / --out : publier un SECOND pack (pokényle) sans toucher au pack NyleRP de
-    # production qui vit dans ROOT/pack. Sans ces options, comportement strictement inchangé.
-    ap.add_argument("--pack", default=None, help="dossier du pack (défaut : <repo>/pack)")
-    ap.add_argument("--out",  default=None, help="fichier manifeste à écrire (défaut : <repo>/manifest.json)")
-    # Le routage des gros sous-arbres vers leur propre release (SUBTREE_RELEASES) n'existe que
-    # parce que le pack NyleRP dépasse les 1000 assets d'une release GitHub. Un SECOND pack qui
-    # tient largement sous ce plafond n'en a pas besoin — et surtout, il ne doit pas publier ses
-    # emotes dans « pack-emotes », qui appartient à NyleRP : il écraserait les siennes.
-    ap.add_argument("--sans-sous-releases", action="store_true",
-                    help="tout publier dans le tag --release (à utiliser pour un pack secondaire)")
+    ap = argparse.ArgumentParser(description="Génère manifest.json depuis pack/.")
+    ap.add_argument("--pack", type=pathlib.Path, default=pk.PACK, help="dossier du pack (défaut : pack/)")
+    ap.add_argument("--out", type=pathlib.Path, default=pk.MANIFEST, help="manifeste à écrire (défaut : manifest.json)")
+    ap.add_argument("--repo", default=pk.depot_par_defaut(), help="dépôt GitHub propriétaire/nom (défaut : PACK_REPO)")
+    ap.add_argument("--release", default=pk.TAG, help="tag de la release GitHub (défaut : pack-latest)")
+    ap.add_argument("--base-url", default=None, help="héberger ailleurs : URL où le contenu de pack/ est servi")
+    ap.add_argument("--mc", default=pk.version_mc(), help="version de Minecraft (défaut : MC_VERSION)")
+    ap.add_argument("--loader-version", default=pk.version_neoforge(), help="version de NeoForge (défaut : NEOFORGE_VERSION)")
+    ap.add_argument("--premiere-install", action="append", default=[], metavar="PREFIXE",
+                    help="chemin (ou début de chemin) posé une seule fois puis laissé au joueur ; répétable")
+    ap.add_argument("--forcer", action="store_true", help="publier malgré des mods Fabric dans mods/")
     args = ap.parse_args()
 
-    global PACK, OUT
-    if args.pack: PACK = pathlib.Path(args.pack).expanduser().resolve()
-    if args.out:  OUT  = pathlib.Path(args.out).expanduser().resolve()
+    pack = args.pack.expanduser().resolve()
+    if not pack.is_dir():
+        sys.exit(f"ERREUR : le dossier {pack} n'existe pas.")
 
-    global SUBTREE_RELEASES
-    if args.sans_sous_releases: SUBTREE_RELEASES = {}
+    if args.base_url:
+        base = args.base_url if args.base_url.endswith("/") else args.base_url + "/"
+        if not base.lower().startswith(("http://", "https://")):
+            sys.exit("ERREUR : --base-url doit commencer par http:// ou https://")
+        url_de = lambda chemin: base + urllib.parse.quote(chemin)
+    else:
+        if pk.depot_non_configure(args.repo):
+            sys.exit("ERREUR : aucun dépôt GitHub configuré (YOUR-USER/NerdLauncher).\n"
+                     "  Renseigne PACK_REPO dans Constants.java, ou passe --repo propriétaire/nom,\n"
+                     "  ou héberge le pack ailleurs avec --base-url.")
+        url_de = lambda chemin: (f"https://github.com/{args.repo}/releases/download/"
+                                 f"{args.release}/{pk.nom_asset(chemin)}")
 
-    if not PACK.is_dir():
-        print(f"ERROR: {PACK} does not exist", file=sys.stderr)
-        sys.exit(1)
+    suspects = jars_fabric_seulement(pack)
+    if suspects:
+        print("Mods incompatibles avec NeoForge dans mods/ :", file=sys.stderr)
+        for nom, pourquoi in suspects:
+            print(f"  - {nom} ({pourquoi})", file=sys.stderr)
+        if not args.forcer:
+            sys.exit("ERREUR : retire-les du pack (ou relance avec --forcer).")
 
-    # Files the user is expected to customise locally — pulled exactly once
-    # on first install, never overwritten by subsequent manifest updates.
-    # Render distance, GUI scale, key binds etc. live in options.txt;
-    # last-played / favourites in servers.dat. Without this guard, every
-    # publisher push that bumped the SHA would silently reset the player's
-    # personal settings — see ModpackUpdater.firstInstallOnly handling.
-    # emotecraft.json (owner 2026-07-21) : la config Emotecraft — où le joueur enregistre sa ROUE
-    # d'emote / ses réglages. Sans ce guard, chaque sync ré-écrasait le fichier par le défaut du pack
-    # → « on perd notre roue d'emote à chaque redémarrage/MAJ ». Même logique que options.txt.
-    FIRST_INSTALL_ONLY = {"options.txt", "optionsof.txt", "servers.dat", "emotecraft.json"}
+    fichiers, vus = [], {}
+    for fichier, chemin in pk.fichiers_du_pack(pack):
+        if not args.base_url:
+            asset = pk.nom_asset(chemin)
+            if asset in vus:
+                sys.exit(f"ERREUR : « {chemin} » et « {vus[asset]} » donnent le même nom de fichier "
+                         f"sur GitHub ({asset}). Renomme l'un des deux.")
+            vus[asset] = chemin
+        entree = {
+            "path":   chemin,
+            "sha256": pk.sha256(fichier),
+            "size":   fichier.stat().st_size,
+            "url":    url_de(chemin),
+        }
+        if pk.premiere_install(chemin, args.premiere_install):
+            entree["firstInstallOnly"] = True
+        fichiers.append(entree)
 
-    # Path-PREFIX based first-install protection. Use this for entire config
-    # subtrees that the user reconfigures in-game (mic device, volumes,
-    # hotkeys, onboarding state). Without this, the file matches by name
-    # outside the set above and gets overwritten on every pack sync — which
-    # is exactly the "voicechat keeps resetting" bug 2026-05-11.
-    FIRST_INSTALL_PREFIXES = (
-        # Simple Voice Chat — mic, speaker, gain, PTT, onboarding, per-player
-        # & per-category volumes, username cache. Every one of these is set
-        # by the user via the in-game SVC menu and must persist across syncs.
-        "config/voicechat/",
-        # Just Zoom keybind + zoom slope preferences live in this subdir.
-        "config/justzoom/",
-        # Sophisticated Storage user-side toggles (visuals, sort modes, etc.).
-        "config/sophisticatedcore-client.toml",
-        "config/sophisticatedstorage-client.toml",
-        # Watut item-arm render adjustments (user-tweakable per-item arm fit).
-        "config/watut-item-arm-adjustments.json",
-        # NOTE: config/watut-client.toml is DELIBERATELY NOT protected — 2026-06-29
-        # we force showGuisForYourOwnPlayerIn3rdPerson=false so Watut stops animating
-        # the player's OWN model in 3rd person (head-look + right-arm point). That
-        # animation flung the head + right arm off-view (extreme/NaN pivot) when the
-        # window lost focus with no menu open. Must reach every existing player, so it
-        # stays under publisher control (same rationale as DistantHorizons/ModMenu below).
-        # Exposure camera mod client prefs.
-        "config/exposure-client.toml",
-        "config/exposure_polaroid-client.toml",
-        # JEI bookmarks + filter settings.
-        "config/jei/",
-        # Iris shader pack selection + per-pack settings.
-        "config/iris.properties",
-        "config/iris/",
-        # Backpacked client-only toggles.
-        "config/backpacked.client.toml",
-        # ConfiguredAPI client tweaks.
-        "config/configured-client.properties",
-        # Farmer's Delight client toggles.
-        "config/farmersdelight-client.json",
-        # Immersive Armor HUD client placement.
-        "config/immersivearmorhud-client.toml",
-        # Brewin & Chewin client visuals.
-        "config/brewinandchewin-client.toml",
-        # Exposure_polaroid client-side prefs.
-        # NOTE: we DELIBERATELY do NOT protect:
-        #   - sodium-options.json (we tune chunk_builder_threads)
-        #   - DistantHorizons.toml (we tune lodRadius/SSAO/transparency,
-        #     and 2026-05-16 we force enableAutoUpdater=false so the in-game
-        #     update prompt is killed for every existing player on next sync)
-        #   - modmenu.json (we force update_checker=false /
-        #     button_update_badge=false so the ModMenu mod page never shows
-        #     an "update available" badge — must propagate to every player)
-        #   - pointblank-common.toml (we tune pipScopeRefreshRate/iris flag)
-        # Those configs stay under publisher control so future tuning
-        # reaches existing players.
-    )
+    if not fichiers:
+        sys.exit(f"ERREUR : {pack} ne contient aucun fichier à publier.")
+    if not args.base_url and len(fichiers) + 1 > pk.LIMITE_ASSETS_GITHUB:
+        sys.exit(f"ERREUR : {len(fichiers)} fichiers + manifest.json dépassent la limite GitHub de "
+                 f"{pk.LIMITE_ASSETS_GITHUB} fichiers par release. Zippe les gros dossiers "
+                 f"(resourcepacks, shaderpacks) ou héberge le pack avec --base-url.")
 
-    files = []
-    for p in sorted(PACK.rglob("*")):
-        if p.is_file():
-            rel = p.relative_to(PACK)
-            # Skip README / dotfiles / empty files (GitHub releases reject 0-byte assets)
-            if rel.name.startswith(".") or rel.name.lower() == "readme.md":
-                continue
-            if p.stat().st_size == 0:
-                continue
-            rel_str = str(rel).replace("\\", "/")
-            asset = gh_safe_asset_name(flat_asset_name(rel))
-            tag = release_tag_for(rel_str, args.release)
-            url = f"https://github.com/{args.repo}/releases/download/{tag}/{asset}"
-            entry = {
-                "path":   rel_str,
-                "sha256": sha256(p),
-                "size":   p.stat().st_size,
-                "url":    url,
-            }
-            if (rel.name in FIRST_INSTALL_ONLY
-                    or any(rel_str.startswith(p) for p in FIRST_INSTALL_PREFIXES)):
-                entry["firstInstallOnly"] = True
-            files.append(entry)
-
-    manifest = {
+    manifeste = {
         "version":   _dt.datetime.now(_dt.timezone.utc).strftime("%Y.%m.%d-%H%M%S"),
         "mcVersion": args.mc,
-        "loader":    {"type": args.loader_type, "version": args.loader_version},
-        "files":     files,
+        "loader":    {"type": "neoforge", "version": args.loader_version},
+        "files":     fichiers,
     }
+    out = args.out.expanduser().resolve()
+    out.write_text(json.dumps(manifeste, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-    OUT.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
-    print(f"Wrote {OUT} — {len(files)} files")
+    total = sum(f["size"] for f in fichiers)
+    mods = sum(1 for f in fichiers if f["path"].startswith("mods/"))
+    garde = sum(1 for f in fichiers if f.get("firstInstallOnly"))
+    print(f"{out} écrit : {len(fichiers)} fichiers ({mods} mods, {total / 1048576:.1f} Mo), "
+          f"{garde} posés une seule fois. NeoForge {args.loader_version}, Minecraft {args.mc}.")
+    if args.base_url:
+        print(f"Copie le contenu de {pack} et {out.name} vers {base}, puis mets "
+              f"{base}manifest.json comme source du manifeste dans le launcher.")
 
 
 if __name__ == "__main__":

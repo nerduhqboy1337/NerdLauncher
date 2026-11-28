@@ -36,7 +36,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Carte d'annonce au style du site (fond nacré, encre #30384A, accent #10A7E6), affichée dans le
+ * Carte de notification au style Nerd Launcher (fond noir, accent jaune #FFD700), affichée dans le
  * coin de l'écran même quand la fenêtre du launcher est fermée : en bas à droite sous Windows et
  * macOS (en haut, les bannières du système les recouvraient), en haut à droite sous Linux.
  *
@@ -119,11 +119,11 @@ final class Toast {
 
         Label marque = new Label("NYLELAUNCHER");
         marque.setStyle("-fx-font-family: 'Montserrat Bold', 'Montserrat', 'System'; -fx-font-weight: bold; -fx-font-size: 10px;"
-                + " -fx-text-fill: #10A7E6; -fx-letter-spacing: 1;");
+                + " -fx-text-fill: #FFD700; -fx-letter-spacing: 1;");
         Label lTitre = new Label(titre == null ? "" : titre);
-        lTitre.setStyle("-fx-font-family: 'Montserrat Bold', 'Montserrat', 'System'; -fx-font-weight: bold; -fx-font-size: 14px; -fx-text-fill: #30384A;");
+        lTitre.setStyle("-fx-font-family: 'Montserrat Bold', 'Montserrat', 'System'; -fx-font-weight: bold; -fx-font-size: 14px; -fx-text-fill: #F2F2F2;");
         Label lTexte = new Label(texte == null ? "" : texte);
-        lTexte.setStyle("-fx-font-family: 'Montserrat', 'System'; -fx-font-size: 12.5px; -fx-text-fill: #5A6478; -fx-line-spacing: 1;");
+        lTexte.setStyle("-fx-font-family: 'Montserrat', 'System'; -fx-font-size: 12.5px; -fx-text-fill: #A8A8B0; -fx-line-spacing: 1;");
         // Largeur FIXE : le texte passe à la ligne dans sa colonne, et ne peut jamais prendre la place de la croix.
         for (Label l : new Label[] { marque, lTitre, lTexte }) {
             l.setWrapText(true);
@@ -152,11 +152,11 @@ final class Toast {
         carte.setPrefWidth(LARGEUR);
         carte.setMaxWidth(LARGEUR);
         carte.setMinHeight(Region.USE_PREF_SIZE);
-        String fond = "-fx-background-color: linear-gradient(to bottom right, #FFFFFF 0%, #F2F8FF 100%);"
+        String fond = "-fx-background-color: linear-gradient(to bottom right, #1b1b1f 0%, #0e0e10 100%);"
                 + " -fx-background-radius: 18; -fx-border-radius: 18;"
-                + " -fx-border-color: rgba(16,167,230,0.28); -fx-border-width: 1;";
+                + " -fx-border-color: rgba(255,215,0,0.28); -fx-border-width: 1;";
         carte.setStyle(fond);
-        DropShadow ombre = new DropShadow(22, 0, 8, Color.rgb(48, 56, 74, 0.28));
+        DropShadow ombre = new DropShadow(22, 0, 8, Color.rgb(0, 0, 0, 0.55));
         carte.setEffect(ombre);
         carte.setCursor(Cursor.HAND);
         carte.setOnMouseEntered(e -> carte.setStyle(fond.replace("0.28", "0.6")));
@@ -178,7 +178,7 @@ final class Toast {
         Line a = new Line(0, 0, 10, 10);
         Line b = new Line(10, 0, 0, 10);
         for (Line l : new Line[] { a, b }) {
-            l.setStroke(Color.web("#4A5468"));
+            l.setStroke(Color.web("#9A9AA2"));
             l.setStrokeWidth(2.2);
             l.setStrokeLineCap(StrokeLineCap.ROUND);
             l.setMouseTransparent(true);
@@ -190,8 +190,8 @@ final class Toast {
         c.setPickOnBounds(true);
         c.setCursor(Cursor.HAND);
         c.setAccessibleText("Fermer la notification");
-        String repos = "-fx-background-radius: 16; -fx-background-color: rgba(48,56,74,0);";
-        String survol = "-fx-background-radius: 16; -fx-background-color: rgba(48,56,74,0.12);";
+        String repos = "-fx-background-radius: 16; -fx-background-color: rgba(255,255,255,0);";
+        String survol = "-fx-background-radius: 16; -fx-background-color: rgba(255,255,255,0.12);";
         c.setStyle(repos);
         c.setOnMouseEntered(e -> c.setStyle(survol));
         c.setOnMouseExited(e -> c.setStyle(repos));

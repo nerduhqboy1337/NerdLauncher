@@ -114,7 +114,8 @@ public final class ModpackUpdater {
 
     private static String manifestUrl() {
         String base = manifestBaseUrl != null ? manifestBaseUrl : Constants.manifestUrl();
-        return base + "?t=" + System.currentTimeMillis();
+        // l'URL réglée dans Paramètres › Modpack peut déjà porter une requête
+        return base + (base.contains("?") ? "&" : "?") + "t=" + System.currentTimeMillis();
     }
 
     /** Prevents concurrent sync() calls — double-clicking "Mettre à jour" or clicking
@@ -168,6 +169,7 @@ public final class ModpackUpdater {
         if (remote == null || remote.files == null) {
             throw new IOException("Manifest invalide ou vide");
         }
+        verifierChemins(remote, AppPaths.gameDir());
 
         // Cache it locally so we know what was installed (skip si on VIENT de le lire du cache).
         if (!fromCache) Files.writeString(AppPaths.manifestCache(), json);
@@ -186,10 +188,10 @@ public final class ModpackUpdater {
         // One-time startup dedup: if a previous (record-gated) cleanup left an
         // OLD version of a managed mod next to the new one, purge the stale
         // duplicate now, keeping the manifest-listed version. Robust against a
-        // stale/empty .nyle_managed_mods record and asset-name sanitization.
+        // stale/empty .nerd_managed_mods record and asset-name sanitization.
         dedupExistingMods(modsDir, modsManifestNames);
 
-        // Un jar tronqué (téléchargement coupé) empêche Fabric de démarrer : on le retire ici, la passe 1 le retélécharge.
+        // Un jar tronqué (téléchargement coupé) empêche NeoForge de démarrer : on le retire ici, la passe 1 le retélécharge.
         JarsAbimes.purger(modsDir, AppPaths.launcherState().resolve("jars-sains.json"));
 
         int total = remote.files.size();
@@ -241,10 +243,6 @@ public final class ModpackUpdater {
 
         // Cleanup — remove managed files that disappeared from manifest.
         // Three exclusion lists protect files we must keep:
-        //   1. Optional-mod jar filenames toggled by the user via Settings
-        //      (Bobby, Litematica, …). They live in mods/ but are NOT in the
-        //      manifest, so the naive "delete everything not in manifest"
-        //      sweep would wipe them on every sync.
         //   2. config/ subtrees that hold user-tweaked per-mod settings.
         //      We deliberately don't sync user-touchable mod configs through
         //      the manifest (handled by firstInstallOnly above), so cleanup
@@ -256,24 +254,19 @@ public final class ModpackUpdater {
         //      effectively their settings (which still lived in config/iris/
         //      but were useless without the pack file). Shaderpacks now live
         //      under the user's exclusive control.
-        //   4. resourcepacks/ — REMOVED from the cleanup loop on 2026-06-21.
-        //      The modpack's own NYLERP-PACK.zip is still synced via the
-        //      manifest (so it's installed/updated), but any OTHER .zip in
-        //      resourcepacks/ is user-installed; the previous sweep wiped
-        //      user-added texture packs on every sync. Resource packs now
-        //      live under the user's exclusive control, like shaderpacks.
+        //   4. resourcepacks/ — never swept: packs shipped by the manifest are
+        //      kept up to date, any other .zip is the player's own.
         Set<Path> expected = new HashSet<>();
         for (ManifestEntry e : remote.files) expected.add(gameDir.resolve(e.path).normalize());
-        Set<String> optionalModNames = new HashSet<>(OptionalMods.filenames(fr.nylerp.launcher.config.ModeDeJeu.courant()));
 
         // ── Les mods AJOUTÉS PAR LE JOUEUR sont SACRÉS (jamais supprimés) ───
         //   5. mods/ — on ne supprime QUE les mods que CE LAUNCHER a installés :
         //      un jar présent dans un manifeste PRÉCÉDENT (enregistré dans
-        //      .nyle_managed_mods). Un jar que le joueur a déposé lui-même dans
+        //      .nerd_managed_mods). Un jar que le joueur a déposé lui-même dans
         //      mods/ n'est jamais dans ce record → il survit à chaque sync. Un
         //      mod managé n'est supprimé que quand il quitte le manifeste
         //      (ex. un bump de pack qui retire l'ancien fichier).
-        Path managedRecord = gameDir.resolve(".nyle_managed_mods");
+        Path managedRecord = gameDir.resolve(".nerd_managed_mods");
         Set<String> newManaged = new HashSet<>();
         for (ManifestEntry e : remote.files) {
             String pth = e.path.replace('\\', '/');
@@ -292,7 +285,6 @@ public final class ModpackUpdater {
                 walk.filter(Files::isRegularFile)
                     .filter(p -> prevManaged.contains(p.getFileName().toString())) // launcher-managé uniquement — jars perso intouchés
                     .filter(p -> !expected.contains(p.normalize()))
-                    .filter(p -> !optionalModNames.contains(p.getFileName().toString()))
                     .forEach(p -> {
                         try {
                             Files.deleteIfExists(p);
@@ -306,6 +298,29 @@ public final class ModpackUpdater {
         writeManaged(managedRecord, newManaged);
 
         status("Modpack à jour (" + total + " fichiers)");
+    }
+
+    /**
+     * Refuse un manifeste dont un chemin sortirait du dossier de jeu ({@code ../}, chemin absolu,
+     * lecteur Windows) ou dont une URL n'est pas en http(s). L'URL du manifeste est réglable dans
+     * les paramètres : un manifeste piégé ne doit jamais pouvoir écrire ailleurs que dans le jeu.
+     */
+    static void verifierChemins(Manifest m, Path gameDir) throws IOException {
+        Path racine = gameDir.toAbsolutePath().normalize();
+        for (ManifestEntry e : m.files) {
+            if (e == null || e.path == null || e.path.isBlank()) throw new IOException("Manifest : entrée sans chemin");
+            String brut = e.path.replace('\\', '/');
+            boolean segmentInterdit = java.util.Arrays.stream(brut.split("/")).anyMatch(x -> x.equals("..") || x.equals("."));
+            if (brut.startsWith("/") || brut.contains(":") || segmentInterdit) {
+                throw new IOException("Manifest : chemin refusé « " + e.path + " »");
+            }
+            Path cible = racine.resolve(brut).normalize();
+            if (!cible.startsWith(racine)) throw new IOException("Manifest : chemin hors du jeu « " + e.path + " »");
+            String url = e.url == null ? "" : e.url.trim().toLowerCase(java.util.Locale.ROOT);
+            if (!url.startsWith("https://") && !url.startsWith("http://")) {
+                throw new IOException("Manifest : URL refusée pour « " + e.path + " »");
+            }
+        }
     }
 
     /** Téléchargements simultanés : assez pour remplir la ligne, assez peu pour ménager les CDN. */
@@ -322,7 +337,7 @@ public final class ModpackUpdater {
         java.util.concurrent.atomic.AtomicInteger faits = new java.util.concurrent.atomic.AtomicInteger(dejaFaits);
         java.util.concurrent.atomic.AtomicLong octets = new java.util.concurrent.atomic.AtomicLong(octetsDeja);
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(TELECHARGEMENTS_SIMULTANES, r -> {
-            Thread t = new Thread(r, "nyle-telechargement");
+            Thread t = new Thread(r, "nerd-telechargement");
             t.setDaemon(true);
             return t;
         });
@@ -332,12 +347,7 @@ public final class ModpackUpdater {
                 fin.submit(() -> {
                     Path local = gameDir.resolve(e.path);
                     status("↓ " + e.path);
-                    // Pré-téléchargé en fond ? Le fichier est pris dans la réserve au lieu d'être
-                    // retéléchargé ; l'empreinte est revérifiée juste en dessous comme pour un
-                    // téléchargement.
-                    if (!fr.nylerp.launcher.update.pretelechargement.Reserve.adopter(e.sha256, local)) {
-                        Downloader.toFile(e.url, local, null);
-                    }
+                    Downloader.toFile(e.url, local, null);
                     String apres = Hashing.sha256(local);
                     if (e.sha256 != null && !e.sha256.equalsIgnoreCase(apres)) {
                         // Empreinte fausse : on ne laisse JAMAIS le fichier abîmé en place ; une seule nouvelle tentative.
@@ -413,7 +423,7 @@ public final class ModpackUpdater {
      * every OTHER local jar that is the SAME mod under a different filename
      * (i.e. shares the same {@link #modPrefix} but has a different version). This
      * guarantees exactly ONE version of each managed mod regardless of the state
-     * of the {@code .nyle_managed_mods} record or any GitHub asset-name
+     * of the {@code .nerd_managed_mods} record or any GitHub asset-name
      * sanitization that could have desynced it. The target file itself is never
      * deleted. Non-versioned jars (no prefix) are left untouched.
      */
@@ -487,7 +497,7 @@ public final class ModpackUpdater {
         }
     }
 
-    /** Lit le set des mods managés par le launcher ({@code .nyle_managed_mods}). Vide si absent. */
+    /** Lit le set des mods managés par le launcher ({@code .nerd_managed_mods}). Vide si absent. */
     private static Set<String> readManaged(Path record) {
         Set<String> s = new HashSet<>();
         try {

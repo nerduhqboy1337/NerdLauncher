@@ -21,6 +21,8 @@ class DemarrageAutoTest {
     private static final Path APP_EXE = Paths.get("/Applications/NyleLauncher.app/Contents/MacOS/NyleLauncher");
 
     @Test
+    @org.junit.jupiter.api.condition.DisabledOnOs(value = org.junit.jupiter.api.condition.OS.WINDOWS,
+            disabledReason = "chemins Unix (macOS/Linux) : séparateurs différents sous Windows")
     void mac_ecrit_un_launchagent_valide_puis_le_retire(@TempDir Path home) throws Exception {
         DemarrageAutoMac d = new DemarrageAutoMac(home, "fr.nylerp.launcher.test");
         assertFalse(d.estActif());
@@ -45,6 +47,8 @@ class DemarrageAutoTest {
     }
 
     @Test
+    @org.junit.jupiter.api.condition.DisabledOnOs(value = org.junit.jupiter.api.condition.OS.WINDOWS,
+            disabledReason = "chemins Unix (macOS/Linux) : séparateurs différents sous Windows")
     void mac_ne_reecrit_pas_une_entree_identique(@TempDir Path home) throws Exception {
         DemarrageAutoMac d = new DemarrageAutoMac(home, "fr.nylerp.launcher.test");
         d.activer(APP_EXE);
@@ -57,6 +61,8 @@ class DemarrageAutoTest {
     }
 
     @Test
+    @org.junit.jupiter.api.condition.DisabledOnOs(value = org.junit.jupiter.api.condition.OS.WINDOWS,
+            disabledReason = "chemins Unix (macOS/Linux) : séparateurs différents sous Windows")
     void mac_echappe_le_chemin(@TempDir Path home) throws Exception {
         DemarrageAutoMac d = new DemarrageAutoMac(home, "fr.nylerp.launcher.test");
         d.activer(Paths.get("/Applications/Nyle & Co <test>.app/Contents/MacOS/NyleLauncher"));
@@ -71,6 +77,8 @@ class DemarrageAutoTest {
     }
 
     @Test
+    @org.junit.jupiter.api.condition.DisabledOnOs(value = org.junit.jupiter.api.condition.OS.WINDOWS,
+            disabledReason = "chemins Unix (macOS/Linux) : séparateurs différents sous Windows")
     void linux_ecrit_un_desktop_autostart_puis_le_retire(@TempDir Path config) throws Exception {
         DemarrageAutoLinux d = new DemarrageAutoLinux(config, "nylelauncher", "NyleLauncher");
         d.activer(Paths.get("/opt/nylelauncher/bin/NyleLauncher"));
@@ -112,6 +120,8 @@ class DemarrageAutoTest {
     }
 
     @Test
+    @org.junit.jupiter.api.condition.DisabledOnOs(value = org.junit.jupiter.api.condition.OS.WINDOWS,
+            disabledReason = "chemins Unix (macOS/Linux) : séparateurs différents sous Windows")
     void refuse_les_emplacements_ephemeres() {
         assertFalse(DemarrageAuto.cheminInscriptible(Paths.get("/Volumes/NyleLauncher/NyleLauncher.app/Contents/MacOS/NyleLauncher")));
         assertFalse(DemarrageAuto.cheminInscriptible(Paths.get(

@@ -1,6 +1,6 @@
 plugins {
     id 'application'
-    id 'com.github.johnrengelman.shadow' version '8.1.1'
+    id 'com.gradleup.shadow' version '8.3.5'
 }
 
 group = 'fr.nylerp.bootstrap'
@@ -41,7 +41,7 @@ application {
 }
 
 shadowJar {
-    archiveBaseName.set('nylelauncher-bootstrap')
+    archiveBaseName.set('nerdlauncher-bootstrap')
     archiveClassifier.set('')
     archiveVersion.set(project.version)
     // Make the jar runnable
@@ -87,3 +87,10 @@ sourceSets.main.resources.srcDir(writeBootstrapChannel)
 processResources.dependsOn(writeBootstrapChannel)
 
 build.dependsOn shadowJar
+
+// `gradlew run` à la racine lance la tâche run de CHAQUE projet : le bootstrap démarrerait après
+// la fermeture du launcher et irait télécharger le payload publié. On ne le lance que nommé
+// explicitement : `gradlew :bootstrap:run`.
+tasks.named('run') {
+    onlyIf { gradle.startParameter.taskNames.any { it.startsWith(':bootstrap') || it.startsWith('bootstrap:') } }
+}

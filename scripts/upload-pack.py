@@ -1,61 +1,55 @@
 #!/usr/bin/env python3
 """
-Upload the current pack/ + manifest.json directly to the GitHub release
-`pack-latest`. Replaces the CI workflow for when we need to publish a new
-modpack revision without pushing (e.g., when pack/ is gitignored because
-the binary jars shouldn't live in git history).
+Publie pack/ et manifest.json dans la release GitHub `pack-latest` du dépôt du launcher.
 
-Reads the GitHub PAT from ~/.config/nyle-launcher/gh-token.
+    python scripts/generate-manifest.py
+    python scripts/upload-pack.py
 
-Run after sync-instance.py to publish what the developer is playing with:
+Les fichiers envoyés sont exactement ceux que nomme manifest.json : chacun est relu dans pack/
+et son SHA-256 comparé au manifeste avant l'envoi. Un pack modifié après la génération est donc
+refusé au lieu de publier des fichiers que les launchers rejetteraient.
 
-    python3 scripts/sync-instance.py
-    python3 scripts/upload-pack.py
+Jeton GitHub (droit « Contents: write » sur le dépôt), dans cet ordre :
+  variable GH_TOKEN ou GITHUB_TOKEN, fichier ~/.config/nerd-launcher/gh-token, `gh auth token`.
 
-Concurrent uploads keep the total wall time reasonable even with ~1000
-assets. GitHub asset filenames are the `__`-joined relative path with
-special chars (notably `+`) replaced by `.` to match GH's own sanitization.
+La release est supprimée puis recréée : pendant les quelques secondes de l'envoi, un launcher qui
+démarre ne trouve pas le manifeste et joue avec celui qu'il a en cache.
 """
 import argparse
 import concurrent.futures as cf
 import json
 import os
 import pathlib
-import re
 import shutil
+import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 
-ROOT  = pathlib.Path(__file__).resolve().parents[1]
-PACK  = ROOT / "pack"
-DIST  = ROOT / "pack-dist"
-MANIFEST = ROOT / "manifest.json"
-REPO  = "NYL3E/NyleLauncher"
-TAG   = "pack-latest"
-TOKEN_FILE = pathlib.Path.home() / ".config" / "nyle-launcher" / "gh-token"
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import _nerdpack as pk  # noqa: E402
 
-# GitHub hard-caps a release at 1000 assets (HTTP 422 "file_count limited to
-# 1000 assets per release"). Large self-contained subtrees therefore ship on
-# their OWN release tag; MUST stay in sync with generate-manifest.py, which
-# writes the per-file URLs the launcher follows.
-SUBTREE_RELEASES = {
-    "emotes/": "pack-emotes",
-}
+DIST = pk.ROOT / "pack-dist"
+TOKEN_FILE = pathlib.Path.home() / ".config" / "nerd-launcher" / "gh-token"
+REPO = pk.depot_par_defaut()
+TAG = pk.TAG
 
 
-def release_tag_for(rel_str: str) -> str:
-    for prefix, tag in SUBTREE_RELEASES.items():
-        if rel_str.startswith(prefix):
-            return tag
-    return TAG
-
-
-def token():
-    if not TOKEN_FILE.is_file():
-        print(f"ERROR: no token at {TOKEN_FILE}", file=sys.stderr)
-        sys.exit(1)
-    return TOKEN_FILE.read_text().strip()
+def token() -> str:
+    for var in ("GH_TOKEN", "GITHUB_TOKEN"):
+        if os.environ.get(var, "").strip():
+            return os.environ[var].strip()
+    if TOKEN_FILE.is_file():
+        return TOKEN_FILE.read_text(encoding="utf-8").strip()
+    try:
+        out = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, timeout=20)
+        if out.returncode == 0 and out.stdout.strip():
+            return out.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    sys.exit(f"ERREUR : aucun jeton GitHub. Mets-le dans GH_TOKEN, dans {TOKEN_FILE}, "
+             f"ou connecte la CLI gh (gh auth login).")
 
 
 def api(method, url, tk, data=None, content_type="application/json"):
@@ -70,267 +64,176 @@ def api(method, url, tk, data=None, content_type="application/json"):
         return json.loads(body) if body else {}
 
 
-def flatten_and_sanitize(pack_root: pathlib.Path, out: pathlib.Path):
-    """Stage pack files into one flat dir PER release tag (out/<tag>/…).
-
-    Returns {tag: staged_count}."""
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
-    # Collapse runs of special chars into a single dot and strip leading/
-    # trailing dots — GH rejects consecutive/trailing dots with HTTP 422.
-    sanitize = re.compile(r"[^A-Za-z0-9._\-]+")
-    collapse = re.compile(r"\.{2,}")
-    counts = {}
-    for p in pack_root.rglob("*"):
-        if not p.is_file():
+def preparer(manifeste_path: pathlib.Path, pack: pathlib.Path, dist: pathlib.Path) -> int:
+    """Copie dans dist/ chaque fichier du manifeste sous son nom d'asset, après avoir vérifié
+    qu'il vise bien cette release et que son contenu n'a pas changé depuis la génération."""
+    manifeste = json.loads(manifeste_path.read_text(encoding="utf-8"))
+    prefixe = f"https://github.com/{REPO}/releases/download/{TAG}/"
+    if dist.exists():
+        shutil.rmtree(dist)
+    dist.mkdir(parents=True)
+    erreurs = []
+    for e in manifeste.get("files", []):
+        chemin, url = e["path"], e.get("url", "")
+        if not url.startswith(prefixe):
+            sys.exit(f"ERREUR : manifest.json pointe ailleurs que {prefixe}\n  ({chemin} → {url})\n"
+                     f"  Regénère-le pour ce dépôt, ou héberge-le toi-même (--base-url) sans ce script.")
+        source = pack / chemin
+        if not source.is_file():
+            erreurs.append(f"absent de pack/ : {chemin}")
             continue
-        name = p.name.lower()
-        if name.startswith(".") or name == "readme.md":
+        if pk.sha256(source) != e["sha256"].lower():
+            erreurs.append(f"modifié depuis la génération : {chemin}")
             continue
-        # GitHub rejects 0-byte release assets with HTTP 422 (size >= 1)
-        if p.stat().st_size == 0:
-            continue
-        rel = p.relative_to(pack_root)
-        rel_str = str(rel).replace("\\", "/")
-        tag = release_tag_for(rel_str)
-        flat = rel_str.replace("/", "__")
-        safe = sanitize.sub(".", flat)
-        safe = collapse.sub(".", safe).strip(".")
-        tag_dir = out / tag
-        tag_dir.mkdir(exist_ok=True)
-        shutil.copy2(p, tag_dir / safe)
-        counts[tag] = counts.get(tag, 0) + 1
-    return counts
+        shutil.copy2(source, dist / url[len(prefixe):])
+    if erreurs:
+        for m in erreurs[:25]:
+            print("  " + m, file=sys.stderr)
+        sys.exit(f"ERREUR : {len(erreurs)} fichier(s) ne correspondent pas au manifeste. "
+                 f"Relance scripts/generate-manifest.py.")
+    shutil.copy2(manifeste_path, dist / "manifest.json")
+    return len(list(dist.iterdir()))
 
 
-def delete_release_if_exists(tk, tag):
-    # Enumerate ALL releases — the by-tag endpoint (/releases/tags/<tag>) does
-    # NOT return DRAFTS, so an orphaned draft (GitHub auto-converts a release to
-    # a draft when its tag ref is deleted) would be invisible here, never get
-    # cleaned up, and keep the public download URL 404ing while the real assets
-    # sit in an unpublished draft. List every release and delete each one on tag.
+def supprimer_release(tk, tag):
+    # Toutes les releases sont listées : l'accès par tag ne renvoie pas les BROUILLONS, et GitHub
+    # transforme une release en brouillon quand son tag disparaît. Un brouillon oublié garderait
+    # les fichiers hors ligne pendant que l'URL publique répond 404.
     try:
-        releases = api("GET", f"https://api.github.com/repos/{REPO}/releases?per_page=100", tk)
-        for r in releases:
+        for r in api("GET", f"https://api.github.com/repos/{REPO}/releases?per_page=100", tk):
             if r.get("tag_name") == tag:
                 api("DELETE", f"https://api.github.com/repos/{REPO}/releases/{r['id']}", tk)
-                print(f"  Deleted release id={r['id']} (draft={r.get('draft')})")
+                print(f"  Release supprimée (id={r['id']}, brouillon={r.get('draft')})")
     except urllib.error.HTTPError as e:
         if e.code != 404:
             raise
-    # Also try to delete the tag ref so the next create can target a fresh sha
     try:
         api("DELETE", f"https://api.github.com/repos/{REPO}/git/refs/tags/{tag}", tk)
-        print(f"  Deleted tag ref {tag}")
+        print(f"  Tag {tag} supprimé")
     except urllib.error.HTTPError as e:
-        if e.code != 422 and e.code != 404:  # 422 = not found
+        if e.code not in (404, 422):
             raise
 
 
-def create_release(tk, tag):
+def creer_release(tk, tag):
     body = json.dumps({
-        "tag_name":    tag,
-        "name":        "Modpack — latest" if tag == TAG else f"Modpack — {tag}",
-        "body":        f"Generated {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} — automatic release, see manifest.json for file list.",
-        "draft":       False,
-        # Mark as prerelease so GH's /releases/latest returns actual launcher
-        # builds (tagged vX.Y.Z), not this modpack asset bundle.
-        "prerelease":  True,
+        "tag_name":   tag,
+        "name":       "Modpack (dernier)",
+        "body":       f"Publié le {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}. "
+                      f"Le launcher lit manifest.json ; ne pas télécharger à la main.",
+        "draft":      False,
+        # Prérelease : /releases/latest (mise à jour du launcher) doit rester sur les tags v*.
+        "prerelease": True,
     }).encode()
     r = api("POST", f"https://api.github.com/repos/{REPO}/releases", tk, body)
-    print(f"  Created release id={r['id']}")
+    print(f"  Release créée (id={r['id']})")
     return r["id"]
 
 
-def upload_asset(tk, release_id: int, file_path: pathlib.Path):
-    data = file_path.read_bytes()
-    name = file_path.name
-    url = f"https://uploads.github.com/repos/{REPO}/releases/{release_id}/assets?name={name}"
+def envoyer(tk, release_id: int, fichier: pathlib.Path):
+    data = fichier.read_bytes()
+    url = (f"https://uploads.github.com/repos/{REPO}/releases/{release_id}/assets"
+           f"?name={urllib.request.quote(fichier.name)}")
     req = urllib.request.Request(url, data=data, method="POST")
     req.add_header("Authorization", f"token {tk}")
     req.add_header("Content-Type", "application/octet-stream")
     req.add_header("Content-Length", str(len(data)))
     with urllib.request.urlopen(req) as r:
-        return name, r.status
+        return fichier.name, r.status
 
 
-def publish_release(tk, tag, dist_dir: pathlib.Path):
-    """Delete+recreate the release for `tag` and upload every file in dist_dir,
-    with verify+retry. Exits the process on persistent failure."""
-    assets = sorted(dist_dir.iterdir())
+def publier(tk, dist: pathlib.Path):
+    assets = sorted(dist.iterdir())
     total = len(assets)
-    if total > 1000:
-        print(f"ERROR: {tag}: {total} assets > limite GitHub de 1000 par release. "
-              f"Découper via SUBTREE_RELEASES.", file=sys.stderr)
-        sys.exit(1)
+    if total > pk.LIMITE_ASSETS_GITHUB:
+        sys.exit(f"ERREUR : {total} fichiers > limite GitHub de {pk.LIMITE_ASSETS_GITHUB} par release.")
 
-    print(f"── Release {tag} — {total} assets")
-    print("  Deleting existing release (if any)")
-    delete_release_if_exists(tk, tag)
-    # Small delay — GH sometimes needs a beat to release the tag
-    time.sleep(3)
+    print(f"Release {TAG} de {REPO} : {total} fichiers")
+    supprimer_release(tk, TAG)
+    time.sleep(3)  # GitHub a parfois besoin d'un instant pour libérer le tag
+    rid = creer_release(tk, TAG)
 
-    print("  Creating new release")
-    rid = create_release(tk, tag)
+    erreurs = []
 
-    print(f"  Uploading {total} assets (parallel)")
-    done = [0]
-    errors = []
-
-    def task(f):
+    def tache(f):
         try:
-            return upload_asset(tk, rid, f)
-        except Exception as e:
-            errors.append((f.name, str(e)))
+            return envoyer(tk, rid, f)
+        except Exception as e:  # noqa: BLE001 — repris par la vérification ci-dessous
+            erreurs.append((f.name, str(e)))
             return None
 
+    # Le manifeste part en dernier : un launcher ne le voit qu'une fois tous les fichiers en ligne.
+    fichiers = [f for f in assets if f.name != "manifest.json"]
+    print(f"  Envoi de {len(fichiers)} fichiers")
     with cf.ThreadPoolExecutor(max_workers=8) as ex:
-        for fut in cf.as_completed([ex.submit(task, f) for f in assets]):
-            done[0] += 1
-            if done[0] % 25 == 0 or done[0] == total:
-                print(f"   {done[0]}/{total}")
+        for n, _ in enumerate(cf.as_completed([ex.submit(tache, f) for f in fichiers]), 1):
+            if n % 25 == 0 or n == len(fichiers):
+                print(f"   {n}/{len(fichiers)}")
 
-    # VERIFY + RETRY — GitHub renvoie parfois un succès apparent mais ne persiste
-    # PAS l'asset (échec silencieux sous charge) => upload_asset ne lève rien et le
-    # fichier manque dans la release. On liste les assets RÉELLEMENT présents
-    # (pagination, >100 assets) et on re-tente les manquants jusqu'à ce que tout soit là.
-    #
-    # NOTE: GitHub may assign a different release ID in the tag lookup than what
-    # create_release() returned (race/reuse). Always re-resolve by tag before
-    # verifying so we query the correct release.
-    def resolve_rid():
-        r = api("GET", f"https://api.github.com/repos/{REPO}/releases/tags/{tag}", tk)
-        return r["id"]
+    # GitHub renvoie parfois un succès sans garder le fichier : on liste ce qui est vraiment là
+    # (par pages de 100) et on renvoie ce qui manque.
+    def rid_par_tag():
+        return api("GET", f"https://api.github.com/repos/{REPO}/releases/tags/{TAG}", tk)["id"]
 
-    def present_names(verify_rid):
-        names, page = set(), 1
+    def presents(vrid):
+        noms, page = set(), 1
         while True:
-            batch = api("GET", f"https://api.github.com/repos/{REPO}/releases/{verify_rid}/assets?per_page=100&page={page}", tk)
-            if not batch:
-                break
-            names |= {a["name"] for a in batch}
-            if len(batch) < 100:
-                break
+            lot = api("GET", f"https://api.github.com/repos/{REPO}/releases/{vrid}/assets?per_page=100&page={page}", tk)
+            noms |= {a["name"] for a in lot}
+            if len(lot) < 100:
+                return noms
             page += 1
-        return names
 
-    print("  Verifying all assets landed (+ retry missing)")
-    # Wait briefly for GitHub to settle after parallel uploads
     time.sleep(2)
-    verify_rid = resolve_rid()
-    if verify_rid != rid:
-        print(f"   NOTE: tag resolves to release id={verify_rid} (created as {rid}) — using tag-resolved id")
-    for attempt in range(5):
-        have = present_names(verify_rid)
-        missing = [f for f in assets if f.name not in have]
-        if not missing:
+    vrid = rid_par_tag()
+    for tentative in range(5):
+        deja = presents(vrid)  # une seule lecture par tour (sinon des milliers d'appels d'API)
+        manquants = [f for f in fichiers if f.name not in deja]
+        if not manquants:
             break
-        print(f"   {len(missing)} manquants -> re-upload (tentative {attempt + 1}/5)")
-        for f in missing:
+        print(f"   {len(manquants)} manquants, nouvel envoi ({tentative + 1}/5)")
+        for f in manquants:
             try:
-                upload_asset(tk, verify_rid, f)
-            except Exception as e:
-                errors.append((f.name, str(e)))
+                envoyer(tk, vrid, f)
+            except Exception as e:  # noqa: BLE001
+                erreurs.append((f.name, str(e)))
         time.sleep(3)
-        verify_rid = resolve_rid()
+        vrid = rid_par_tag()
 
-    # NOTE: resolve present_names ONCE — calling it inside the listcomp condition
-    # re-listed every page of assets PER FILE (~10k API calls for 926 assets) and
-    # burned the 5000/h GitHub core rate limit → HTTP 403 mid-publish (2026-07-03).
-    have = present_names(verify_rid)
-    missing = [f.name for f in assets if f.name not in have]
-    if missing:
-        print(f"\n{tag}: {len(missing)} assets TOUJOURS absents après 5 tentatives:", file=sys.stderr)
-        for n in missing[:25]:
+    deja = presents(vrid)
+    manquants = [f.name for f in fichiers if f.name not in deja]
+    if manquants:
+        for n in manquants[:25]:
             print(f"  {n}", file=sys.stderr)
-        sys.exit(1)
+        sys.exit(f"ERREUR : {len(manquants)} fichiers toujours absents ; manifest.json n'a PAS été "
+                 f"publié (les joueurs gardent l'ancien pack). Relance le script.")
 
-    print(f"  OK — {total} assets vérifiés présents sur {tag}")
-    return total
-
-
-def _require_smoke_ok():
-    """GARDE SMOKE-TEST (owner 2026-07-11 : « le launcher doit TOUJOURS être opérationnel ») —
-    refuse de pousser un pack qui n'a pas passé scripts/smoke-test-pack.sh récemment (<30 min).
-    L'incident du 2026-07-11 03:27 (collision de mixins → jeu mort pour TOUS les joueurs via le
-    pack) aurait été bloqué ici. Bypass d'urgence : NYLE_SKIP_SMOKE=1 (à justifier)."""
-    if os.environ.get("NYLE_SKIP_SMOKE") == "1":
-        print("⚠ smoke-test BYPASSÉ (NYLE_SKIP_SMOKE=1)")
-        return
-    import time as _t
-    marker = pathlib.Path(__file__).resolve().parent.parent / ".smoke-ok"
-    try:
-        age = _t.time() - float(marker.read_text().strip())
-    except Exception:
-        sys.exit("✖ REFUS: aucun smoke-test récent. Lance d'abord: bash scripts/smoke-test-pack.sh")
-    if age > 1800:
-        sys.exit(f"✖ REFUS: smoke-test trop vieux ({age/60:.0f} min). Relance: bash scripts/smoke-test-pack.sh")
-    print(f"✔ smoke-test OK (il y a {age/60:.0f} min)")
+    envoyer(tk, vrid, dist / "manifest.json")
+    print(f"  manifest.json publié ; {total} fichiers en ligne.")
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--only", action="append", default=None, metavar="TAG",
-                    help="Ne publier QUE ce(s) tag(s) (ex: --only pack-latest). "
-                         "Utile pour reprendre après un rate-limit sans re-publier "
-                         "une release subtree déjà complète.")
-    # --pack / --manifest / --tag : publier un pack SECONDAIRE (pokényle) sans toucher au
-    # pack NyleRP de production. Sans ces options, tout se comporte exactement comme avant.
-    ap.add_argument("--pack", default=None, help="dossier du pack (défaut : <repo>/pack)")
-    ap.add_argument("--manifest", default=None, help="manifeste à publier (défaut : <repo>/manifest.json)")
-    ap.add_argument("--tag", default=None, help="release cible (défaut : pack-latest)")
+    global REPO
+    ap = argparse.ArgumentParser(description="Publie pack/ dans la release pack-latest.")
+    ap.add_argument("--repo", default=REPO, help="dépôt GitHub propriétaire/nom (défaut : PACK_REPO)")
+    ap.add_argument("--pack", type=pathlib.Path, default=pk.PACK)
+    ap.add_argument("--manifest", type=pathlib.Path, default=pk.MANIFEST)
+    ap.add_argument("--preparer-seulement", action="store_true",
+                    help="préparer pack-dist/ et s'arrêter (rien n'est envoyé)")
     args = ap.parse_args()
+    REPO = args.repo
+    if pk.depot_non_configure(REPO):
+        sys.exit("ERREUR : renseigne PACK_REPO dans Constants.java (ou passe --repo propriétaire/nom).")
+    if not args.manifest.is_file():
+        sys.exit("ERREUR : manifest.json absent. Lance d'abord scripts/generate-manifest.py.")
 
-    global PACK, MANIFEST, TAG, SUBTREE_RELEASES
-    secondaire = bool(args.tag and args.tag != TAG)
-    if args.pack:     PACK = pathlib.Path(args.pack).expanduser().resolve()
-    if args.manifest: MANIFEST = pathlib.Path(args.manifest).expanduser().resolve()
-    if args.tag:      TAG = args.tag
-    if secondaire:
-        # Le routage des sous-arbres appartient au pack NyleRP : un pack secondaire qui le
-        # garderait publierait ses emotes dans « pack-emotes » et écraserait celles de la prod.
-        SUBTREE_RELEASES = {}
-
-    # LE GARDE-FOU DU SMOKE-TEST NE VAUT QUE POUR LE PACK DE PRODUCTION : il vérifie que le
-    # pack NyleRP a démarré pour de vrai avant publication. Sur un pack secondaire il testerait
-    # le mauvais pack — on l'exige donc uniquement quand on publie bien pack-latest.
-    if not secondaire:
-        _require_smoke_ok()
-    else:
-        print(f"→ pack secondaire ({TAG}) : smoke-test de production non requis")
-
-    if not MANIFEST.is_file():
-        print("ERROR: manifest.json missing. Run sync-instance.py first.",
-              file=sys.stderr)
-        sys.exit(1)
-
-    tk = token()
-
-    print("1) Flattening pack/ → pack-dist/<tag>/")
-    counts = flatten_and_sanitize(PACK, DIST)
-    main_dir = DIST / TAG
-    main_dir.mkdir(exist_ok=True)
-    shutil.copy2(MANIFEST, main_dir / "manifest.json")
-    counts[TAG] = counts.get(TAG, 0) + 1
-    for tag, n in sorted(counts.items()):
-        print(f"   {tag}: {n} assets staged")
-
-    todo = {t: c for t, c in counts.items() if args.only is None or t in args.only}
-    if not todo:
-        print(f"ERROR: --only {args.only} ne correspond à aucun tag staged "
-              f"({sorted(counts)})", file=sys.stderr)
-        sys.exit(1)
-
-    # Publish the SUBTREE releases first: their URLs only go live for players
-    # once the new manifest.json lands on the main release. Publishing the
-    # main release last keeps the visible outage window to its own recreate.
-    grand_total = 0
-    for tag in sorted(todo, key=lambda t: (t == TAG, t)):
-        grand_total += publish_release(tk, tag, DIST / tag)
-
-    print(f"\nDone — {grand_total} assets vérifiés présents sur {len(todo)} release(s). "
-          f"https://github.com/{REPO}/releases/tag/{TAG}")
+    n = preparer(args.manifest.resolve(), args.pack.resolve(), DIST)
+    print(f"{n} fichiers prêts dans {DIST}")
+    if args.preparer_seulement:
+        return
+    publier(token(), DIST)
+    print(f"Terminé : https://github.com/{REPO}/releases/tag/{TAG}")
+    print("Vérifie ce que voient les joueurs : python scripts/verify-pack.py")
 
 
 if __name__ == "__main__":

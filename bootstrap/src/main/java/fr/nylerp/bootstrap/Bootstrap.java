@@ -22,7 +22,8 @@ import java.util.Comparator;
 import java.util.stream.Stream;
 
 /**
- * NyleLauncher bootstrap.
+ * Nerd Launcher bootstrap. Les manifestes pointent vers le dépôt du fork
+ * (dépôt nerduhqboy1337/NerdLauncher ; à changer ici et dans Constants.PACK_REPO si le dépôt bouge).
  *
  * Single responsibility: fetch the manifest, download (or reuse a cached copy
  * of) the payload JAR, verify its SHA-256, then load it and invoke its main().
@@ -46,9 +47,9 @@ import java.util.stream.Stream;
  * sans jamais invalider sa signature macOS).
  *
  * <p><b>Pourquoi des dossiers de cache séparés.</b> Si les deux canaux partageaient
- * {@code NyleRP/payload}, le repli « pas d'internet → dernier payload en cache » d'un socle de
+ * {@code Nerd Launcher/payload}, le repli « pas d'internet → dernier payload en cache » d'un socle de
  * PRODUCTION pourrait démarrer un payload DEV — c'est-à-dire envoyer un joueur de prod sur le
- * serveur de développement. Le canal DEV écrit donc dans {@code NyleRP/payload-dev}.
+ * serveur de développement. Le canal DEV écrit donc dans {@code Nerd Launcher/payload-dev}.
  */
 public final class Bootstrap {
 
@@ -108,7 +109,7 @@ public final class Bootstrap {
      * installés chez les joueurs. Ne jamais la modifier sans migrer le site.
      */
     static final String PROD_MANIFEST_URL =
-            "https://nyle-mc-server.pages.dev/launcher/manifest.json";
+            "https://github.com/nerduhqboy1337/NerdLauncher/releases/download/payload-latest/manifest.json";
 
     /**
      * Manifeste du canal DEV — un actif de release GitHub sur un tag STABLE ({@code dev-payload}),
@@ -117,19 +118,19 @@ public final class Bootstrap {
      * schéma pour le modpack ({@code pack-dev} / {@code pack-latest}).
      */
     static final String DEV_MANIFEST_URL =
-            "https://github.com/NYL3E/NyleLauncher/releases/download/dev-payload/manifest.json";
+            "https://github.com/nerduhqboy1337/NerdLauncher/releases/download/dev-payload/manifest.json";
 
     /**
      * Manifeste effectif du canal donné.
      *
-     * <p>La propriété système {@code nylerp.devManifestUrl} permet de détourner le socle vers un
+     * <p>La propriété système {@code nerd.devManifestUrl} permet de détourner le socle vers un
      * manifeste local — c'est ce qui rend le chemin de mise à jour ÉPROUVABLE hors CI. Elle n'est
      * lue qu'en canal DEV : un socle de production ne peut être redirigé par aucune propriété ni
      * variable d'environnement, son URL reste littérale.
      */
     static String manifestUrlFor(String channel) {
         if (!"dev".equals(channel)) return PROD_MANIFEST_URL;
-        String override = System.getProperty("nylerp.devManifestUrl", "").trim();
+        String override = System.getProperty("nerd.devManifestUrl", "").trim();
         return override.isEmpty() ? DEV_MANIFEST_URL : override;
     }
 
@@ -258,7 +259,7 @@ public final class Bootstrap {
         String url = manifestUrl + (manifestUrl.contains("?") ? "&" : "?") + "t=" + System.currentTimeMillis();
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(15))
-                .header("User-Agent", "NyleLauncherBootstrap/1.0")
+                .header("User-Agent", "NerdLauncherBootstrap/1.0")
                 .header("Accept", "application/json")
                 .GET()
                 .build();
@@ -278,7 +279,7 @@ public final class Bootstrap {
     private static void downloadTo(String url, Path dest) throws IOException, InterruptedException {
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofMinutes(10))
-                .header("User-Agent", "NyleLauncherBootstrap/1.0")
+                .header("User-Agent", "NerdLauncherBootstrap/1.0")
                 .GET()
                 .build();
         HttpResponse<InputStream> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofInputStream());
@@ -372,14 +373,14 @@ public final class Bootstrap {
         if (os.contains("win")) {
             String appdata = System.getenv("LOCALAPPDATA");
             if (appdata != null && !appdata.isEmpty()) {
-                return Paths.get(appdata, "NyleRP", leaf);
+                return Paths.get(appdata, "Nerd Launcher", leaf);
             }
-            return Paths.get(home, "AppData", "Local", "NyleRP", leaf);
+            return Paths.get(home, "AppData", "Local", "Nerd Launcher", leaf);
         }
         if (os.contains("mac")) {
-            return Paths.get(home, "Library", "Application Support", "NyleRP", leaf);
+            return Paths.get(home, "Library", "Application Support", "Nerd Launcher", leaf);
         }
-        return Paths.get(home, ".nylerp", leaf);
+        return Paths.get(home, ".nerdlauncher", leaf);
     }
 
     /**
@@ -438,17 +439,18 @@ public final class Bootstrap {
         System.err.println("[bootstrap] " + msg);
     }
 
-    /** Cross-platform crash log directory — must match {@code CrashReporter.resolveCrashDir} in
-     *  the payload so the payload picks up bootstrap-level crashes too. */
+    /** Dossier des journaux, identique à {@code AppPaths.logsDir()} du payload : les plantages
+     *  du bootstrap atterrissent à côté de launcher.log (Paramètres › Dépannage › Journaux). */
     private static Path crashDir() {
         String os = System.getProperty("os.name", "").toLowerCase();
         String home = System.getProperty("user.home");
-        if (os.contains("mac")) return Paths.get(home, "Library", "Logs", "NyleLauncher");
+        if (os.contains("mac")) return Paths.get(home, "Library", "Logs", "NerdLauncher");
         if (os.contains("win")) {
-            String appdata = System.getenv("APPDATA");
-            return Paths.get(appdata != null ? appdata : home, "NyleLauncher", "logs");
+            String la = System.getenv("LOCALAPPDATA");
+            return (la != null ? Paths.get(la) : Paths.get(home, "AppData", "Local")).resolve("NerdLauncher").resolve("Logs");
         }
-        return Paths.get(home, ".config", "NyleLauncher", "logs");
+        String xdg = System.getenv("XDG_STATE_HOME");
+        return (xdg != null ? Paths.get(xdg) : Paths.get(home, ".local", "state")).resolve("nerdlauncher");
     }
 
     private static void writeCrash(Thread t, Throwable e) {
@@ -459,7 +461,7 @@ public final class Bootstrap {
                 .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
             Path file = dir.resolve("crash-bootstrap-" + stamp + ".log");
             StringBuilder sb = new StringBuilder();
-            sb.append("# NyleLauncher BOOTSTRAP crash report\n");
+            sb.append("# Nerd Launcher BOOTSTRAP crash report\n");
             sb.append("ts=").append(java.time.LocalDateTime.now()).append('\n');
             sb.append("os=").append(System.getProperty("os.name"))
               .append(' ').append(System.getProperty("os.version"))
