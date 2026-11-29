@@ -18,9 +18,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
-import javafx.scene.paint.CycleMethod;
-import javafx.scene.paint.LinearGradient;
-import javafx.scene.paint.Stop;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.shape.SVGPath;
@@ -45,23 +42,23 @@ public final class Ui {
     public static final Color VERT = Color.web("#5ee38a");
     public static final Color ROUGE = Color.web("#ff6b6b");
 
-    // Icônes en traits arrondis, viewBox 24.
-    public static final String ICONE_REGLAGES = "M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8ZM12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7";
-    public static final String ICONE_CARTE = "M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6 9 4ZM9 4v14M15 6v14";
-    public static final String ICONE_COPIER = "M9 9h10v11H9zM5 15V4h10";
-    public static final String ICONE_DOSSIER = "M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4l2 2.2h8a1.5 1.5 0 0 1 1.5 1.5v9.3a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5Z";
-    public static final String ICONE_MEMOIRE = "M5 7h14v10H5zM8 7V4.5M12 7V4.5M16 7V4.5M8 19.5V17M12 19.5V17M16 19.5V17";
-    public static final String ICONE_MANETTE = "M7 9h10a4 4 0 0 1 4 4v1.5a2.5 2.5 0 0 1-4.4 1.6L15 14H9l-1.6 2.1A2.5 2.5 0 0 1 3 14.5V13a4 4 0 0 1 4-4ZM8 11v3M6.5 12.5h3M15.5 12h.01M17.5 13.5h.01";
-    public static final String ICONE_FENETRE = "M4 5h16v14H4zM4 9h16";
-    public static final String ICONE_PAQUET = "M12 3 20 7.5v9L12 21l-8-4.5v-9L12 3ZM4 7.5l8 4.5 8-4.5M12 12v9";
-    public static final String ICONE_OUTIL = "M14.5 6.5a4 4 0 0 0 5 5L13 18a2.1 2.1 0 0 1-3-3l6.5-6.5M14.5 6.5 17 4l3 3-2.5 2.5";
-    public static final String ICONE_INFO = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v5M12 7.8h.01";
-    public static final String ICONE_RETOUR = "M15 5l-7 7 7 7";
+    // Icônes en traits arrondis, viewBox 24, trait de 1,8 : mêmes coins (rayon 1,5) et mêmes
+    // marges (2 à 4 unités) partout, pour qu'elles aient le même poids côte à côte.
+    public static final String ICONE_REGLAGES = "M4 7h9M17 7h3M4 17h3M11 17h9M15 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM9 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z";
+    public static final String ICONE_CARTE = "M9 5 4 7v12l5-2 6 2 5-2V5l-5 2-6-2ZM9 5v12M15 7v12";
+    public static final String ICONE_COPIER = "M10 9h8.5a1.5 1.5 0 0 1 1.5 1.5V19a1.5 1.5 0 0 1-1.5 1.5H10A1.5 1.5 0 0 1 8.5 19v-8.5A1.5 1.5 0 0 1 10 9ZM15.5 9V5.5A1.5 1.5 0 0 0 14 4H5.5A1.5 1.5 0 0 0 4 5.5V14a1.5 1.5 0 0 0 1.5 1.5h3";
+    public static final String ICONE_DOSSIER = "M4 7.5A1.5 1.5 0 0 1 5.5 6h3.8l2 2h7.2A1.5 1.5 0 0 1 20 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5Z";
+    public static final String ICONE_MEMOIRE = "M7.5 7h9A1.5 1.5 0 0 1 18 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 15.5v-7A1.5 1.5 0 0 1 7.5 7ZM9.5 7V4M14.5 7V4M9.5 20v-3M14.5 20v-3M6 10H3M6 14H3M21 10h-3M21 14h-3";
+    public static final String ICONE_MANETTE = "M8 7.5h8a4.5 4.5 0 0 1 0 9H8a4.5 4.5 0 0 1 0-9ZM8 10.5v3M6.5 12h3M15 11h.01M17 13h.01";
+    public static final String ICONE_FENETRE = "M5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-11A1.5 1.5 0 0 1 5.5 5ZM4 9h16";
+    public static final String ICONE_PAQUET = "M12 3.5 19.5 7.5v9L12 20.5l-7.5-4v-9L12 3.5ZM4.5 7.5 12 11.5l7.5-4M12 11.5v9";
+    public static final String ICONE_BOUEE = "M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17ZM12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM6 6l3.5 3.5M14.5 14.5 18 18M18 6l-3.5 3.5M9.5 14.5 6 18";
+    public static final String ICONE_INFO = "M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17ZM12 11v5M12 8h.01";
+    public static final String ICONE_RETOUR = "M14.5 6 8.5 12l6 6";
     public static final String ICONE_CHEVRON = "M7 10l5 5 5-5";
-    public static final String ICONE_JOUER = "M8 5.5v13l10.5-6.5L8 5.5Z";
-    public static final String ICONE_SERVEUR = "M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01";
+    public static final String ICONE_JOUER = "M8 6.2v11.6a1 1 0 0 0 1.5.86l9.4-5.8a1 1 0 0 0 0-1.72L9.5 5.34A1 1 0 0 0 8 6.2Z";
     public static final String ICONE_PLUS = "M12 5v14M5 12h14";
-    public static final String ICONE_SORTIE = "M10 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h4M14 8l4 4-4 4M18 12H9";
+    public static final String ICONE_SORTIE = "M10 4.5H6A1.5 1.5 0 0 0 4.5 6v12A1.5 1.5 0 0 0 6 19.5h4M15 8l4 4-4 4M19 12H9.5";
 
     private Ui() { }
 
@@ -77,13 +74,9 @@ public final class Ui {
         return Font.font("Montserrat" + (graisse == null || graisse.isEmpty() ? "" : " " + graisse), taille);
     }
 
-    /** Texte en dégradé or (titres). */
+    /** Texte or (titres, marque). */
     public static Text texteOr(String s, Font f) {
-        Text t = new Text(s);
-        t.setFont(f);
-        t.setFill(new LinearGradient(0, 0, 0, 1, true, CycleMethod.NO_CYCLE,
-                new Stop(0, Color.web("#FFE45C")), new Stop(1, Color.web("#FFAA00"))));
-        return t;
+        return texte(s, f, OR);
     }
 
     public static Text texte(String s, Font f, Color c) {
@@ -95,13 +88,16 @@ public final class Ui {
 
     // ── Icônes ────────────────────────────────────────────────────────────────────────────────
 
+    /** Épaisseur du trait des icônes, en unités de la viewBox 24. */
+    public static final double TRAIT_ICONE = 1.8;
+
     /** Icône en traits arrondis (viewBox 24) mise à la taille voulue. */
     public static Node icone(String dessin, double taille, Color couleur) {
         SVGPath p = new SVGPath();
         p.setContent(dessin);
         p.setFill(null);
         p.setStroke(couleur);
-        p.setStrokeWidth(2);
+        p.setStrokeWidth(TRAIT_ICONE);
         p.setStrokeLineCap(StrokeLineCap.ROUND);
         p.setStrokeLineJoin(StrokeLineJoin.ROUND);
         Group g = new Group(new Rectangle(24, 24, Color.TRANSPARENT), p);
@@ -115,6 +111,7 @@ public final class Ui {
         SVGPath p = new SVGPath();
         p.setContent(dessin);
         p.setFill(couleur);
+        p.setStroke(null);
         Group g = new Group(new Rectangle(24, 24, Color.TRANSPARENT), p);
         g.setScaleX(taille / 24);
         g.setScaleY(taille / 24);
@@ -170,30 +167,14 @@ public final class Ui {
         m.setFitHeight(taille);
         m.setSmooth(true);
         Text nerd = texteOr("NERD", police("Black", taille * 0.52));
-        Text launcher = texte("LAUNCHER", police("Bold", taille * 0.2), TEXTE_2);
-        VBox mot = new VBox(-taille * 0.06, nerd, espacement(launcher, taille * 0.2 * 0.42));
+        Text launcher = texte("LAUNCHER", police("Bold", taille * 0.22), TEXTE_2);
+        VBox mot = new VBox(-taille * 0.06, nerd, launcher);
         mot.setAlignment(Pos.CENTER_LEFT);
         HBox ligne = new HBox(taille * 0.28, m, mot);
         ligne.setAlignment(Pos.CENTER_LEFT);
         VBox v = new VBox(ligne);
         v.setAlignment(Pos.CENTER_LEFT);
         return v;
-    }
-
-    /** Lettres espacées (JavaFX n'a pas de letter-spacing : on insère des espaces fines). */
-    private static Node espacement(Text t, double ignore) {
-        String s = t.getText();
-        StringBuilder b = new StringBuilder();
-        for (int i = 0; i < s.length(); i++) { b.append(s.charAt(i)); if (i < s.length() - 1) b.append(' '); }
-        t.setText(b.toString());
-        return t;
-    }
-
-    /** Texte espacé (surtitres en capitales). */
-    public static String espace(String s) {
-        StringBuilder b = new StringBuilder();
-        for (int i = 0; i < s.length(); i++) { b.append(s.charAt(i)); if (i < s.length() - 1 && s.charAt(i) != ' ') b.append(' '); }
-        return b.toString();
     }
 
     // ── Interrupteur ──────────────────────────────────────────────────────────────────────────

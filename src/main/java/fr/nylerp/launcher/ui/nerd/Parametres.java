@@ -60,7 +60,7 @@ public final class Parametres extends StackPane {
         ajouterOnglet(nav, "Jeu", Ui.ICONE_MANETTE, this::pageJeu);
         ajouterOnglet(nav, "Launcher", Ui.ICONE_FENETRE, this::pageLauncher);
         ajouterOnglet(nav, "Modpack", Ui.ICONE_PAQUET, this::pageModpack);
-        ajouterOnglet(nav, "Dépannage", Ui.ICONE_OUTIL, this::pageDepannage);
+        ajouterOnglet(nav, "Dépannage", Ui.ICONE_BOUEE, this::pageDepannage);
         ajouterOnglet(nav, "À propos", Ui.ICONE_INFO, this::pageAPropos);
 
         nav.setPadding(new Insets(ChromeFenetre.hauteurBarre() + 8, 18, 24, 22));
@@ -84,6 +84,7 @@ public final class Parametres extends StackPane {
         b.setMaxWidth(Double.MAX_VALUE);
         int index = onglets.size();
         b.setUserData(page);
+        b.getProperties().put("icone", icone);
         b.setGraphic(Ui.icone(icone, 18, Ui.TEXTE_2));
         b.setOnAction(e -> choisir(index));
         onglets.add(b);
@@ -96,11 +97,7 @@ public final class Parametres extends StackPane {
             boolean actif = i == index;
             b.getStyleClass().remove("actif");
             if (actif) b.getStyleClass().add("actif");
-            String dessin = switch (i) {
-                case 0 -> Ui.ICONE_MEMOIRE; case 1 -> Ui.ICONE_MANETTE; case 2 -> Ui.ICONE_FENETRE;
-                case 3 -> Ui.ICONE_PAQUET; case 4 -> Ui.ICONE_OUTIL; default -> Ui.ICONE_INFO;
-            };
-            b.setGraphic(Ui.icone(dessin, 18, actif ? Ui.OR : Ui.TEXTE_2));
+            b.setGraphic(Ui.icone((String) b.getProperties().get("icone"), 18, actif ? Ui.OR : Ui.TEXTE_2));
         }
         Node page = ((Page) onglets.get(index).getUserData()).construire();
         ScrollPane defile = new ScrollPane(page);

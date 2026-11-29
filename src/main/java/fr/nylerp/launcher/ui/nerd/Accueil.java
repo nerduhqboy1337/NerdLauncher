@@ -8,12 +8,9 @@ import fr.nylerp.launcher.ui.kit.BoutonIcone;
 import fr.nylerp.launcher.ui.kit.ChromeFenetre;
 import fr.nylerp.launcher.update.SelfUpdater;
 import javafx.animation.Animation;
-import javafx.animation.FadeTransition;
 import javafx.animation.Interpolator;
 import javafx.animation.PauseTransition;
 import javafx.animation.RotateTransition;
-import javafx.animation.ScaleTransition;
-import javafx.animation.TranslateTransition;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -80,7 +77,7 @@ public final class Accueil extends StackPane {
         getStyleClass().add("nerd-accueil");
         setStyle("-fx-background-color: #0b0b0d;");
 
-        // ── Fond : halo or, trame de points, grande marque en filigrane ──
+        // ── Fond : noir, halo or discret en haut à droite, grande marque en filigrane ──
         Pane calqueFond = new Pane(fond);
         fond.widthProperty().bind(calqueFond.widthProperty());
         fond.heightProperty().bind(calqueFond.heightProperty());
@@ -98,7 +95,7 @@ public final class Accueil extends StackPane {
         StackPane.setMargin(filigrane, new Insets(0, -40, 80, 0));
 
         // ── Colonne principale ──
-        Label surtitre = Ui.label(Ui.espace("SERVEUR MINECRAFT  ·  NEOFORGE " + Constants.MC_VERSION), "nerd-surtitre");
+        Label surtitre = Ui.label("SERVEUR MINECRAFT  ·  NEOFORGE " + Constants.MC_VERSION, "nerd-surtitre");
         Text t1 = Ui.texte("Nerds ", Ui.police("Black", 66), Ui.TEXTE);
         Text t2 = Ui.texteOr("Nations", Ui.police("Black", 66));
         TextFlow titre = new TextFlow(t1, t2);
@@ -138,8 +135,6 @@ public final class Accueil extends StackPane {
         barreDroite.setPadding(new Insets(0, 8, 0, 0));
         barreDroite.setPickOnBounds(false);
 
-        entree(colonne, 0);
-        entree(panneau, 120);
         demarrerSondage();
     }
 
@@ -196,21 +191,18 @@ public final class Accueil extends StackPane {
     }
 
     private VBox carteCarte() {
-        StackPane pastille = new StackPane(Ui.icone(Ui.ICONE_CARTE, 22, Color.web("#0b0b0d")));
-        pastille.setMinSize(42, 42);
-        pastille.setMaxSize(42, 42);
-        pastille.setStyle("-fx-background-color: linear-gradient(to bottom, #FFE45C, #FFAA00); -fx-background-radius: 12;");
+        Node icone = Ui.icone(Ui.ICONE_CARTE, 22, Ui.OR);
         Label titre = Ui.label("Carte en direct", "nerd-libelle");
         titre.setStyle("-fx-font-family: 'Montserrat Bold'; -fx-font-size: 15px;");
-        Label aide = Ui.label("Le monde en temps réel  →", "nerd-aide");
-        VBox v = new VBox(8, pastille, titre, aide);
+        Label aide = Ui.label("Dans ton navigateur", "nerd-aide");
+        VBox v = new VBox(8, icone, titre, aide);
+        VBox.setMargin(titre, new Insets(6, 0, 0, 0));
         v.getStyleClass().addAll("nerd-carte", "nerd-carte-cliquable");
         v.setPadding(new Insets(16, 18, 16, 18));
-        v.setPrefWidth(196);
+        v.setPrefWidth(214);
         v.setCursor(javafx.scene.Cursor.HAND);
         v.setOnMouseClicked(e -> Ui.ouvrirUrl(Constants.MAP_URL));
         Ui.infobulle(v, Constants.MAP_URL);
-        survolSouleve(v);
         return v;
     }
 
@@ -286,13 +278,6 @@ public final class Accueil extends StackPane {
         lanceur.occupeProperty().addListener((o, a, v) -> maj.run());
         lanceur.libelle().textProperty().addListener((o, a, v) -> maj.run());
         maj.run();
-
-        b.hoverProperty().addListener((o, a, dessus) -> {
-            ScaleTransition s = new ScaleTransition(Duration.millis(160), b);
-            s.setToX(dessus && !b.isDisabled() ? 1.03 : 1);
-            s.setToY(dessus && !b.isDisabled() ? 1.03 : 1);
-            s.play();
-        });
         return b;
     }
 
@@ -344,7 +329,7 @@ public final class Accueil extends StackPane {
     }
 
     private Node boutonReglages(Actions actions) {
-        BoutonIcone b = new BoutonIcone(BoutonIcone.REGLAGES);
+        BoutonIcone b = new BoutonIcone(Ui.ICONE_REGLAGES);
         b.setOnAction(e -> actions.parametres());
         Ui.infobulle(b, "Paramètres");
         return b;
@@ -359,14 +344,12 @@ public final class Accueil extends StackPane {
     private void afficherEtat(ServerStatus.Etat e) {
         if (e.enLigne()) {
             pastilleEtat.setFill(Ui.VERT);
-            pastilleEtat.setEffect(new javafx.scene.effect.DropShadow(8, Ui.VERT));
             etatServeur.setText("En ligne");
             joueurs.setText(e.max() > 0 ? e.joueurs() + " / " + e.max() : String.valueOf(e.joueurs()));
             String v = e.version() == null || e.version().isBlank() ? "" : "  ·  " + e.version();
             detailServeur.setText("Ping " + e.latenceMs() + " ms" + v);
         } else {
             pastilleEtat.setFill(Ui.ROUGE);
-            pastilleEtat.setEffect(null);
             etatServeur.setText("Hors ligne");
             joueurs.setText("—");
             detailServeur.setText("Serveur injoignable pour le moment");
@@ -381,49 +364,8 @@ public final class Accueil extends StackPane {
         GraphicsContext g = fond.getGraphicsContext2D();
         g.setFill(Color.web("#0b0b0d"));
         g.fillRect(0, 0, w, h);
-        g.setFill(new RadialGradient(0, 0, w * 0.86, h * 0.12, w * 0.62, false, CycleMethod.NO_CYCLE,
-                new Stop(0, Color.rgb(255, 200, 0, 0.16)), new Stop(0.45, Color.rgb(255, 170, 0, 0.05)), new Stop(1, Color.TRANSPARENT)));
+        g.setFill(new RadialGradient(0, 0, w * 0.85, 0, w * 0.6, false, CycleMethod.NO_CYCLE,
+                new Stop(0, Color.rgb(255, 200, 0, 0.10)), new Stop(1, Color.TRANSPARENT)));
         g.fillRect(0, 0, w, h);
-        g.setFill(new RadialGradient(0, 0, w * 0.05, h * 1.05, w * 0.5, false, CycleMethod.NO_CYCLE,
-                new Stop(0, Color.rgb(255, 170, 0, 0.08)), new Stop(1, Color.TRANSPARENT)));
-        g.fillRect(0, 0, w, h);
-        // trame de points, plus dense en haut à droite
-        double pas = 24;
-        for (double y = pas; y < h; y += pas) {
-            for (double x = pas; x < w; x += pas) {
-                double fx = x / w, fy = 1 - y / h;
-                double a = 0.025 + 0.06 * Math.pow(fx * fy, 1.4);
-                g.setFill(Color.rgb(255, 230, 150, a));
-                g.fillRect(x, y, 1.6, 1.6);
-            }
-        }
-        // quelques « pixels » or épars (clin d'œil à la marque)
-        double[][] pixels = {{0.62, 0.20, 10}, {0.66, 0.26, 6}, {0.93, 0.48, 8}, {0.57, 0.62, 5}, {0.97, 0.18, 6}};
-        for (double[] p : pixels) {
-            g.setFill(Color.rgb(255, 215, 0, 0.22));
-            g.fillRect(w * p[0], h * p[1], p[2], p[2]);
-        }
-    }
-
-    private static void entree(Node n, int delaiMs) {
-        n.setOpacity(0);
-        n.setTranslateY(14);
-        FadeTransition f = new FadeTransition(Duration.millis(420), n);
-        f.setToValue(1);
-        f.setDelay(Duration.millis(60 + delaiMs));
-        TranslateTransition t = new TranslateTransition(Duration.millis(520), n);
-        t.setToY(0);
-        t.setDelay(Duration.millis(60 + delaiMs));
-        t.setInterpolator(Interpolator.SPLINE(0.22, 1, 0.36, 1));
-        f.play();
-        t.play();
-    }
-
-    private static void survolSouleve(Node n) {
-        n.hoverProperty().addListener((o, a, dessus) -> {
-            TranslateTransition t = new TranslateTransition(Duration.millis(180), n);
-            t.setToY(dessus ? -3 : 0);
-            t.play();
-        });
     }
 }

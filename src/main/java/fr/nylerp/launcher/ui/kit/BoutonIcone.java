@@ -19,14 +19,13 @@ import javafx.util.Duration;
 
 /**
  * Petits boutons d'icône de la barre (1,56 rem, icône de 1,09 rem gris clair, jaune au survol en 0,2 s). Sert aux
- * commandes de la fenêtre (réduire, fermer) et aux paramètres. Icônes en traits arrondis (viewBox 24).
+ * commandes de la fenêtre (réduire, fermer) et aux paramètres. Icônes en traits arrondis (viewBox 24, trait 1,8 comme
+ * celles de {@code Ui}).
  */
 public class BoutonIcone extends Pane {
 
-    public static final String REDUIRE = "M6 12.5h12";
+    public static final String REDUIRE = "M6.5 12h11";
     public static final String FERMER = "M7 7l10 10M17 7 7 17";
-    public static final String REGLAGES = "M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8ZM12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7";
-    public static final String SON = "M4 9.5h3.2L12 5.6v12.8l-4.8-3.9H4zM15.6 9.2a4 4 0 0 1 0 5.6M18.2 6.8a7.4 7.4 0 0 1 0 10.4";
 
     private final SVGPath trait = new SVGPath();
     private final Circle fondSurvol = new Circle();
@@ -50,7 +49,7 @@ public class BoutonIcone extends Pane {
         trait.setContent(dessin);
         trait.setFill(null);
         trait.setStroke(Jetons.ICONE);
-        trait.setStrokeWidth(2.2);
+        trait.setStrokeWidth(1.8);
         trait.setStrokeLineCap(StrokeLineCap.ROUND);
         trait.setStrokeLineJoin(StrokeLineJoin.ROUND);
         Group g = new Group(new Rectangle(24, 24, Color.TRANSPARENT), trait);

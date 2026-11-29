@@ -9,13 +9,9 @@ import fr.nylerp.launcher.ui.Icons;
 import fr.nylerp.launcher.ui.NyleErrorDialog;
 import fr.nylerp.launcher.ui.kit.ChromeFenetre;
 import fr.nylerp.launcher.update.SelfUpdater;
-import javafx.animation.FadeTransition;
-import javafx.animation.Interpolator;
-import javafx.animation.TranslateTransition;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Node;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
@@ -32,7 +28,6 @@ import javafx.scene.paint.RadialGradient;
 import javafx.scene.paint.Stop;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
-import javafx.util.Duration;
 
 import java.util.function.Consumer;
 
@@ -115,7 +110,6 @@ public final class Connexion extends StackPane {
         VBox.setMargin(boutonMicrosoft, new Insets(10, 0, 0, 0));
         VBox.setMargin(separation, new Insets(8, 0, 8, 0));
         carte.getStyleClass().add("nerd-carte");
-        carte.setStyle("-fx-background-color: rgba(18,18,21,0.94); -fx-border-color: rgba(255,215,0,0.22);");
         carte.setPadding(new Insets(30, 32, 30, 32));
         carte.setPrefWidth(400);
         carte.setMaxWidth(400);
@@ -138,9 +132,6 @@ public final class Connexion extends StackPane {
             StackPane.setMargin(retour, new Insets(ChromeFenetre.hauteurBarre() + 8, 0, 0, 18));
             getChildren().add(retour);
         }
-
-        entree(gauche, 0);
-        entree(carte, 110);
     }
 
     // ── Microsoft : flux embarqué inchangé ──────────────────────────────────────────────────
@@ -189,31 +180,8 @@ public final class Connexion extends StackPane {
         GraphicsContext g = fond.getGraphicsContext2D();
         g.setFill(Color.web("#0b0b0d"));
         g.fillRect(0, 0, w, h);
-        g.setFill(new RadialGradient(0, 0, w * 0.22, h * 0.45, w * 0.55, false, CycleMethod.NO_CYCLE,
-                new Stop(0, Color.rgb(255, 200, 0, 0.13)), new Stop(0.5, Color.rgb(255, 170, 0, 0.04)), new Stop(1, Color.TRANSPARENT)));
+        g.setFill(new RadialGradient(0, 0, w * 0.22, h * 0.45, w * 0.45, false, CycleMethod.NO_CYCLE,
+                new Stop(0, Color.rgb(255, 200, 0, 0.08)), new Stop(1, Color.TRANSPARENT)));
         g.fillRect(0, 0, w, h);
-        double pas = 24;
-        for (double y = pas; y < h; y += pas) {
-            for (double x = pas; x < w; x += pas) {
-                double dx = (x / w) - 0.22, dy = (y / h) - 0.45;
-                double a = 0.02 + 0.07 * Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy) * 1.8);
-                g.setFill(Color.rgb(255, 230, 150, a));
-                g.fillRect(x, y, 1.6, 1.6);
-            }
-        }
-    }
-
-    private static void entree(Node n, int delaiMs) {
-        n.setOpacity(0);
-        n.setTranslateY(14);
-        FadeTransition f = new FadeTransition(Duration.millis(420), n);
-        f.setToValue(1);
-        f.setDelay(Duration.millis(60 + delaiMs));
-        TranslateTransition t = new TranslateTransition(Duration.millis(520), n);
-        t.setToY(0);
-        t.setDelay(Duration.millis(60 + delaiMs));
-        t.setInterpolator(Interpolator.SPLINE(0.22, 1, 0.36, 1));
-        f.play();
-        t.play();
     }
 }

@@ -1,6 +1,6 @@
 /* ─────────────────────────────────────────────────────────────────────────────
    Nerd Launcher — thème noir / jaune-or
-   Fond #0b0b0d · surfaces #141417 · bordures #26262c · accent #FFD700 → #FFAA00
+   Fond #0b0b0d · surfaces #141417 · bordures #26262c · accent #FFD700
    ───────────────────────────────────────────────────────────────────────────── */
 
 .root {
@@ -74,11 +74,10 @@
 }
 .nerd-carte-cliquable:hover {
     -fx-border-color: rgba(255, 215, 0, 0.55);
-    -fx-background-color: rgba(28, 28, 32, 0.92);
 }
 .nerd-panneau-bas {
-    -fx-background-color: linear-gradient(to bottom, rgba(14,14,16,0.92), rgba(10,10,12,0.98));
-    -fx-border-color: rgba(255, 215, 0, 0.14) transparent transparent transparent;
+    -fx-background-color: #0e0e11;
+    -fx-border-color: -nerd-bord transparent transparent transparent;
     -fx-border-width: 1 0 0 0;
 }
 
@@ -88,16 +87,15 @@
     -fx-focus-traversable: true;
 }
 .bouton-or {
-    -fx-background-color: linear-gradient(to bottom, #FFE45C, #FFD700 45%, #FFAA00);
+    -fx-background-color: -nerd-or;
     -fx-background-radius: 10;
     -fx-text-fill: #0b0b0d;
     -fx-font-family: "Montserrat Bold";
     -fx-font-size: 13.5px;
     -fx-padding: 10 20 10 20;
-    -fx-effect: dropshadow(gaussian, rgba(255, 190, 0, 0.25), 14, 0, 0, 3);
 }
-.bouton-or:hover   { -fx-background-color: linear-gradient(to bottom, #FFEB80, #FFDD22 45%, #FFB420); }
-.bouton-or:pressed { -fx-background-color: linear-gradient(to bottom, #F2C200, #E89A00); }
+.bouton-or:hover   { -fx-background-color: #FFE033; }
+.bouton-or:pressed { -fx-background-color: #F2C200; }
 .bouton-or:disabled { -fx-opacity: 0.45; }
 
 .bouton-contour {
@@ -140,17 +138,16 @@
 
 /* Le gros bouton JOUER */
 .bouton-jouer {
-    -fx-background-color: linear-gradient(to bottom, #FFE45C, #FFD700 40%, #FFAA00);
+    -fx-background-color: -nerd-or;
     -fx-background-radius: 14;
     -fx-text-fill: #0b0b0d;
     -fx-font-family: "Montserrat Black";
     -fx-font-size: 24px;
     -fx-padding: 0 28 0 28;
-    -fx-graphic-text-gap: 14;
-    -fx-effect: dropshadow(gaussian, rgba(255, 190, 0, 0.35), 26, 0.05, 0, 4);
+    -fx-graphic-text-gap: 12;
 }
-.bouton-jouer:hover   { -fx-background-color: linear-gradient(to bottom, #FFEE88, #FFDF2A 40%, #FFB52A); }
-.bouton-jouer:pressed { -fx-background-color: linear-gradient(to bottom, #F0C000, #E09000); }
+.bouton-jouer:hover   { -fx-background-color: #FFE033; }
+.bouton-jouer:pressed { -fx-background-color: #F2C200; }
 .bouton-jouer:disabled { -fx-opacity: 0.75; }
 .bouton-jouer.maj { -fx-font-size: 19px; }
 
@@ -163,7 +160,7 @@
     -fx-padding: 3 12 3 3;
     -fx-cursor: hand;
 }
-.puce-compte:hover { -fx-border-color: rgba(255, 215, 0, 0.55); -fx-background-color: rgba(255, 215, 0, 0.06); }
+.puce-compte:hover { -fx-border-color: rgba(255, 215, 0, 0.55); }
 
 /* ── Champs ────────────────────────────────────────────────────────────────── */
 .text-field, .champ {
@@ -191,7 +188,7 @@
     -fx-background-insets: 0;
 }
 .progress-bar > .bar {
-    -fx-background-color: linear-gradient(to right, #FFAA00, #FFD700);
+    -fx-background-color: -nerd-or;
     -fx-background-radius: 99;
     -fx-background-insets: 0;
     -fx-padding: 3;
@@ -205,10 +202,9 @@
     -fx-padding: 3;
 }
 .slider .thumb {
-    -fx-background-color: linear-gradient(to bottom, #FFE45C, #FFAA00);
+    -fx-background-color: -nerd-or;
     -fx-background-radius: 99;
     -fx-padding: 8;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.6), 6, 0, 0, 1);
 }
 .slider:disabled { -fx-opacity: 0.4; }
 .slider .axis { -fx-tick-label-fill: -nerd-texte-3; -fx-font-size: 11px; }

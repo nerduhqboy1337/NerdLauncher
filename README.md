@@ -39,7 +39,7 @@ journaux dans `%LOCALAPPDATA%/NerdLauncher/Logs`. `-Dnerd.root=<dossier>` dépla
 
 - `src/main/java/fr/nylerp/launcher/` — code Java (package historique conservé pour simplifier le fork)
   - `LauncherApp.java` — fenêtre et navigation (connexion → accueil → paramètres)
-  - `ui/nerd/` — écrans noir/or : `Connexion`, `Accueil`, `Parametres`, `Marque` (logo dessiné en code)
+  - `ui/nerd/` — écrans noir/or : `Connexion`, `Accueil`, `Parametres`, `Marque` (logo et icônes de l'application)
   - `auth/` — Microsoft + hors-ligne
   - `launch/NeoForgeInstaller.java` — installeur officiel NeoForge en mode client
   - `launch/MinecraftLauncher.java` — ligne de commande NeoForge (module path, arguments JVM)
